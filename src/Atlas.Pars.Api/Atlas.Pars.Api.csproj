@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Atlas.Pars.Api</RootNamespace>
+    <AssemblyName>Atlas.Pars.Api</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Atlas.Pars.Core\Atlas.Pars.Core.csproj" />
+    <ProjectReference Include="..\Atlas.Pars.Infrastructure\Atlas.Pars.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

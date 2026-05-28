@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Atlas.Pars.Core</RootNamespace>
+    <AssemblyName>Atlas.Pars.Core</AssemblyName>
+  </PropertyGroup>
+
+</Project>

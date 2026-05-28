@@ -16,7 +16,6 @@
     <WarningsAsErrors />
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
-    <AnalysisMode>AllEnabledByDefault</AnalysisMode>
 
     <!-- Determinismo y supply-chain. -->
     <Deterministic>true</Deterministic>
@@ -24,8 +23,18 @@
 
     <!-- Documentación XML para análisis. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- CS1591: no exigir doc XML en cada miembro público (ruido en PoC). -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!--
+      Silenciamos reglas CA de micro-performance/estilo que son ruido para un PoC.
+      Mantenemos como ERROR las de seguridad (CA2100/CA5350/CA5351/CA3075 vía .editorconfig)
+      y los warnings del compilador (nullable, etc.) siguen siendo errores.
+      - CS1591: doc XML en cada miembro público
+      - CA1848/CA1727: LoggerMessage delegates (micro-perf de logging)
+      - CA1031: catch de Exception (intencional en paths fail-closed)
+      - CA2007: ConfigureAwait (no aplica en ASP.NET Core, sin SynchronizationContext)
+      - CA1812/CA1515: tipos instanciados por DI / visibilidad
+      - CA1062: validación de args públicos (boundary ya validado)
+    -->
+    <NoWarn>$(NoWarn);CS1591;CA1848;CA1727;CA1031;CA2007;CA1812;CA1515;CA1062;CA1014</NoWarn>
 
     <Authors>Ana Karina Velez Jurado</Authors>
     <Product>Atlas-PARS</Product>

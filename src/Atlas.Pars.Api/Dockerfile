@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Multi-stage: build con el SDK, runtime con la imagen mínima. No requiere .NET SDK local.
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+# Copiar manifiestos primero para cachear el restore.
+COPY Directory.Build.props ./
+COPY src/Atlas.Pars.Core/Atlas.Pars.Core.csproj src/Atlas.Pars.Core/
+COPY src/Atlas.Pars.Infrastructure/Atlas.Pars.Infrastructure.csproj src/Atlas.Pars.Infrastructure/
+COPY src/Atlas.Pars.Api/Atlas.Pars.Api.csproj src/Atlas.Pars.Api/
+RUN dotnet restore src/Atlas.Pars.Api/Atlas.Pars.Api.csproj
+
+# Copiar el resto del código y publicar.
+COPY src/ src/
+RUN dotnet publish src/Atlas.Pars.Api/Atlas.Pars.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+
+# Usuario no-root (principio de menor privilegio).
+RUN adduser --disabled-password --gecos "" --uid 64198 atlas \
+ && chown -R atlas:atlas /app
+USER atlas
+
+COPY --from=build /app/publish ./
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Atlas.Pars.Api.dll"]
