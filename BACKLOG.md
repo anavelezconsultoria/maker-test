@@ -7,7 +7,7 @@ Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte 
 
 ---
 
-## Hecho
+## Hecho — Diseño
 
 - [x] 6 ADRs Nygard con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus, modelo de consistencia, entornos)
 - [x] C4 niveles 1-3 (Mermaid) en ARCHITECTURE.md + diagrama de flujo en README
@@ -16,44 +16,35 @@ Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte 
 - [x] Costos AWS estimados (PoC + producción + optimización del driver KMS)
 - [x] Separación de entornos (ADR-0006: cuenta AWS por entorno, IaC parametrizado)
 - [x] Branch protection + gates + conventional commits (CONTRIBUTING.md)
-- [x] Estructura completa del repo + config base (.gitignore, .editorconfig, .gitattributes, Directory.Build.props)
 - [x] README con "qué SÍ / qué NO hago" explícito
+
+## Hecho — Implementación (validada)
+
+- [x] Núcleo .NET 8 hexagonal (Core/Infrastructure/Api), `POST /authorize` + `/authorize/explain` (bonus) + `/healthz` no trivial + `/.well-known/jwks.json`
+- [x] Firma JWS ES256 (clave local dev) + verificador con lista blanca de alg (mitiga algorithm confusion)
+- [x] Hash chain por tenant + idempotencia con request_digest (409 en conflicto)
+- [x] Evaluador de referencia en C# + políticas Rego (6/6 tests en OPA), fail-closed
+- [x] 26 pruebas (20 unit + 6 integración E2E con WebApplicationFactory), todas verdes, cobertura recolectada
+- [x] Despliegue local de un comando (docker-compose + up.ps1/up.sh), validado
+- [x] IaC AWS CDK (VPC, ECS Fargate+ALB, RDS, KMS ECC_NIST_P256, S3, Secrets Manager) synth-validado en dev/staging/prod, menor privilegio
+- [x] Pipeline GH Actions (build+test+cov, CodeQL, Trivy fs+imagen, Checkov) + dependabot + release-please
 
 ---
 
-## Prioridad 1 — Núcleo funcional (sin esto no hay PoC)
+## Pendiente — Profundizar adaptadores (la arquitectura ya los soporta vía puertos/perfiles)
 
-| Item | Por qué P1 | Estimación |
+| Item | Estado actual | Estimación |
 |---|---|---|
-| `POST /authorize` con Minimal API + DI hexagonal | Es el corazón del enunciado | 2h |
-| `OpaWasmAdapter` evaluando 2-3 políticas Rego demo | Motor de decisión | 2h |
-| `JwsKmsSigner` + `LocalEcdsaKeyProvider` para dev | Trazabilidad criptográfica | 1.5h |
-| Schema Postgres + RLS + append-only + hash chain | Audit + multi-tenant | 1.5h |
-| `docker-compose` + `up.ps1` un comando | Reproducibilidad (bandera roja si falta) | 1h |
+| `OpaWasmAdapter` (cargar el bundle Rego en .NET vía OpaDotNet.Wasm) | Evaluador estático C# (espejo del Rego ya validado) | 2h |
+| Adaptador Postgres (Npgsql/Dapper + DbUp + RLS + advisory lock) | Stores en memoria con hash chain equivalente | 2h |
+| `JwsKmsSigner` (AWSSDK.KMS) | Clave local ECDSA (puerto IKeyProvider listo para swap) | 1.5h |
+| OpenTelemetry export de trazas | Logs estructurados JSON | 1h |
+| Tenant desde JWT (hoy header `X-Tenant-Id` en dev) | Header dev gated | 1h |
+| pgTAP para RLS + índices | Requiere el adaptador Postgres primero | 0.5h |
 
-## Prioridad 2 — Calidad y pruebas (rúbrica 10pts)
-
-| Item | Por qué P2 | Estimación |
-|---|---|---|
-| Unit tests ≥70% en evaluador + signer | Requisito explícito | 1.5h |
-| Test E2E aislamiento multi-tenant (Testcontainers) | Verifica RLS real | 1h |
-| Tests algorithm-confusion (alg=none, HS256) | Cierra la vuln clásica de JWS | 0.5h |
-| pgTAP para RLS + índices | Defense-in-depth de aislamiento | 0.5h |
-
-## Prioridad 3 — Industrialización (rúbrica: Infra 20 + CI/CD 12)
-
-| Item | Por qué P3 | Estimación |
-|---|---|---|
-| AWS CDK: ECS Fargate + RDS + KMS + S3 + SM | IaC real (peso alto) | 2h |
-| Pipeline GH Actions: build+test+cov+Semgrep+Trivy+Checkov | Gates shift-left | 1.5h |
-| OpenTelemetry + health check no trivial | Observabilidad mínima | 1h |
-| Versionado semántico (release-please) | Requisito CI/CD | 0.5h |
-
-## Prioridad 4 — Bonus (solo si P1-P3 están sólidos)
-
-| Item | Por qué P4 | Estimación |
-|---|---|---|
-| `POST /authorize/explain` con trace OPA | Bonus opción D, 8pts creatividad | 1.5h |
+> Nota: el `DependencyInjection` ya selecciona perfil por configuración
+> (`Atlas:Persistence|PolicyEngine|Signing`). Cambiar de InMemory/Static/Local a
+> Postgres/Opa/Kms es añadir el adaptador y la cadena de conexión, sin tocar el dominio.
 
 ---
 
