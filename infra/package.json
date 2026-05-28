@@ -1,0 +1,25 @@
+{
+  "name": "atlas-pars-infra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IaC de Atlas-PARS (AWS CDK v2, TypeScript)",
+  "bin": {
+    "atlas": "bin/atlas.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "test": "echo \"no infra unit tests yet\" && exit 0"
+  },
+  "devDependencies": {
+    "@types/node": "20.14.0",
+    "aws-cdk": "2.160.0",
+    "ts-node": "10.9.2",
+    "typescript": "5.5.4"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.160.0",
+    "constructs": "^10.3.0"
+  }
+}
