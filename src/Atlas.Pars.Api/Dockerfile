@@ -18,6 +18,11 @@ RUN dotnet publish src/Atlas.Pars.Api/Atlas.Pars.Api.csproj -c Release -o /app/p
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 
+# Parchar paquetes del SO para cerrar CVEs del base image (ej. libgnutls30).
+RUN apt-get update \
+ && apt-get upgrade -y \
+ && rm -rf /var/lib/apt/lists/*
+
 # Usuario no-root (principio de menor privilegio).
 RUN adduser --disabled-password --gecos "" --uid 64198 atlas \
  && chown -R atlas:atlas /app
