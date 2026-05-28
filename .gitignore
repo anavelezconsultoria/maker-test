@@ -60,6 +60,8 @@ cdk.context.json
 policies/**/bundle.tar.gz
 policies/**/*.wasm
 .opa/
+# El bundle embebido en el proyecto SÍ se versiona (artefacto de runtime del PoC).
+!src/Atlas.Pars.Infrastructure/Policies/Rego/policy-bundle.tar.gz
 
 # ===== Docker / local runtime =====
 .docker-data/

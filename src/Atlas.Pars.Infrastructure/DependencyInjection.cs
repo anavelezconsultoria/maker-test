@@ -59,7 +59,13 @@ public static class DependencyInjection
             return;
         }
 
-        throw new NotSupportedException($"Motor de políticas no soportado aún: {engine}. Use 'Static'.");
+        if (string.Equals(engine, "Opa", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IPolicyEvaluator, OpaWasmPolicyEvaluator>();
+            return;
+        }
+
+        throw new NotSupportedException($"Motor de políticas no soportado: {engine}. Use 'Static' u 'Opa'.");
     }
 
     private static void AddPersistence(IServiceCollection services, IConfiguration config)
