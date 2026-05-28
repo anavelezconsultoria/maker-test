@@ -13,7 +13,7 @@
     "test": "echo \"no infra unit tests yet\" && exit 0"
   },
   "devDependencies": {
-    "@types/node": "20.14.0",
+    "@types/node": "25.9.1",
     "aws-cdk": "2.160.0",
     "ts-node": "10.9.2",
     "typescript": "5.5.4"
