@@ -19,7 +19,7 @@ jobs:
     name: Build + Test + Coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
@@ -59,7 +59,7 @@ jobs:
     permissions:
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
@@ -80,7 +80,7 @@ jobs:
     name: SCA (Trivy filesystem)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Trivy filesystem scan
         uses: aquasecurity/trivy-action@0.24.0
         with:
@@ -102,7 +102,7 @@ jobs:
     name: Docker image scan (Trivy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build image
         run: docker build -f src/Atlas.Pars.Api/Dockerfile -t atlas-pars:ci .
       - name: Trivy image scan
@@ -118,7 +118,7 @@ jobs:
     name: IaC scan (Checkov sobre cdk synth)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
