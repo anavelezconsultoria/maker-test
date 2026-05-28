@@ -27,7 +27,7 @@ Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte 
 - [x] 26 pruebas (20 unit + 6 integración E2E con WebApplicationFactory), todas verdes, cobertura recolectada
 - [x] Despliegue local de un comando (docker-compose + up.ps1/up.sh), validado
 - [x] IaC AWS CDK (VPC, ECS Fargate+ALB, RDS, KMS ECC_NIST_P256, S3, Secrets Manager) synth-validado en dev/staging/prod, menor privilegio
-- [x] Pipeline GH Actions (build+test+cov, CodeQL, Trivy fs+imagen, Checkov) + dependabot + release-please
+- [x] Pipeline GH Actions (build+test+cov, CodeQL, Trivy fs+imagen, Checkov) + release-please
 
 ---
 

@@ -39,7 +39,7 @@ cada PR, no al final.
 | Build | `dotnet build` (warnings as errors) | No compila o hay warnings |
 | Tests + cobertura | `dotnet test` + Coverlet | Falla un test o cobertura < umbral en lógica de evaluación/firma |
 | SAST | Semgrep / CodeQL | Hallazgo de severidad alta |
-| SCA (dependencias) | Trivy fs + Dependabot | CVE crítico en dependencias |
+| SCA (dependencias) | Trivy fs | CVE crítico en dependencias |
 | Escaneo de imagen | Trivy image | CVE crítico en la imagen Docker |
 | IaC scanning | Checkov | Misconfiguración de seguridad en CDK |
 | Lint Rego | `opa check` + `opa test` | Política inválida o test de política falla |

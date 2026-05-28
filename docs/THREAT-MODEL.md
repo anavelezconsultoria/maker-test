@@ -127,7 +127,7 @@ flowchart LR
 | A03 Injection | Sí | Queries parametrizadas (Dapper), inputs validados, schema-qualified |
 | A04 Insecure Design | Sí | Threat model (este doc), ADRs, fail-closed by design |
 | A05 Security Misconfiguration | Sí | IaC escaneada (Checkov), secrets en KMS/SM, least privilege IAM |
-| A06 Vulnerable Components | Sí | SCA (Trivy/Dependabot) en pipeline |
+| A06 Vulnerable Components | Sí | SCA (Trivy) en pipeline |
 | A07 Auth Failures | Parcial | JWT validado; la emisión es responsabilidad del IdP (fuera de alcance) |
 | A08 Software/Data Integrity | Sí | Hash de bundles, hash chain de decisiones, image scan |
 | A09 Logging/Monitoring Failures | Sí | Logs estructurados, OTEL, CloudTrail KMS |
