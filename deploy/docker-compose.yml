@@ -1,0 +1,41 @@
+# Despliegue local de Atlas-PARS con un solo comando.
+#   Windows:  ./up.ps1        Linux/Mac:  make up   (o ./up.sh)
+#
+# Perfil actual: InMemory/Static/Local — corre sin dependencias externas y demuestra el
+# vertical slice (POST /authorize firmado, JWKS, /healthz). El perfil Postgres+OPA se añade
+# como incremento (ver BACKLOG.md): los servicios postgres/opa se descomentan al integrarlos.
+
+services:
+  atlas-api:
+    build:
+      context: ..
+      dockerfile: src/Atlas.Pars.Api/Dockerfile
+    image: atlas-pars:dev
+    container_name: atlas-api
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Atlas__Persistence: InMemory
+      Atlas__PolicyEngine: Static
+      Atlas__Signing: Local
+    restart: unless-stopped
+
+  # Definido para el perfil completo (aún no consumido por la app en modo InMemory).
+  # Se activa con: docker compose --profile full up
+  postgres:
+    image: postgres:16-alpine
+    container_name: atlas-postgres
+    profiles: ["full"]
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas_owner
+      POSTGRES_PASSWORD: dev-only-change-me
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
