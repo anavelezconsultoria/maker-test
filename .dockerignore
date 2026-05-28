@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+**/out/
+cdk.out/
+node_modules/
+.git/
+.vs/
+.idea/
+local/keys/
+*.md
+docs/
+pipelines/
+tests/
+TestResults/

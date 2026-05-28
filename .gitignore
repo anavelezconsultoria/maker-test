@@ -52,11 +52,16 @@ cdk.out/
 *.tsbuildinfo
 .cdk.staging/
 cdk.context.json
+# El rule [Bb]in/ (output .NET) no debe ignorar el entrypoint del CDK.
+!infra/bin/
+!infra/bin/**
 
 # ===== OPA / WASM build artifacts =====
 policies/**/bundle.tar.gz
 policies/**/*.wasm
 .opa/
+# El bundle embebido en el proyecto SÍ se versiona (artefacto de runtime del PoC).
+!src/Atlas.Pars.Infrastructure/Policies/Rego/policy-bundle.tar.gz
 
 # ===== Docker / local runtime =====
 .docker-data/

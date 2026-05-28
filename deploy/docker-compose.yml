@@ -1,0 +1,23 @@
+# Despliegue local de Atlas-PARS con un solo comando.
+#   Perfil InMemory (por defecto):  ./up.ps1            (Windows)   |  make up        (Linux/Mac)
+#   Perfil Postgres (completo):     ./up.ps1 -Full      (Windows)   |  make up-full   (Linux/Mac)
+#
+# El perfil InMemory corre sin dependencias externas. El perfil Postgres añade el override
+# deploy/docker-compose.full.yml (Postgres real con RLS + migraciones al startup).
+
+services:
+  atlas-api:
+    build:
+      context: ..
+      dockerfile: src/Atlas.Pars.Api/Dockerfile
+    image: atlas-pars:dev
+    container_name: atlas-api
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Atlas__Persistence: InMemory
+      Atlas__PolicyEngine: Static
+      Atlas__Signing: Local
+    restart: unless-stopped

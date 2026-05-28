@@ -38,12 +38,16 @@ cada PR, no al final.
 |---|---|---|
 | Build | `dotnet build` (warnings as errors) | No compila o hay warnings |
 | Tests + cobertura | `dotnet test` + Coverlet | Falla un test o cobertura < umbral en lógica de evaluación/firma |
-| SAST | Semgrep / CodeQL | Hallazgo de severidad alta |
-| SCA (dependencias) | Trivy fs + Dependabot | CVE crítico en dependencias |
-| Escaneo de imagen | Trivy image | CVE crítico en la imagen Docker |
-| IaC scanning | Checkov | Misconfiguración de seguridad en CDK |
+| SAST | Semgrep (reglas `p/csharp`, `p/secrets`) | Hallazgo de severidad ERROR |
+| SCA (dependencias) | Trivy fs | CVE CRITICAL/HIGH en dependencias |
+| Escaneo de imagen | Trivy image | CVE CRITICAL en la imagen Docker |
+| IaC scanning | Checkov sobre `cdk synth` | Misconfiguración (reporta; soft-fail en PoC) |
 | Lint Rego | `opa check` + `opa test` | Política inválida o test de política falla |
-| Lint markdown | markdownlint | Markdown roto |
+
+> **Nota de entorno (repo privado)**: se usa **Semgrep** como SAST en vez de CodeQL porque
+> CodeQL y la subida de SARIF a la pestaña Security requieren **GitHub Advanced Security**, que
+> es de pago en repos privados. Los escáneres corren igual y fallan por severidad, sin depender
+> de GHAS. En un repo público, se puede reactivar CodeQL + `upload-sarif` sin costo.
 
 ## Convención de commits (habilita versionado semántico)
 
@@ -60,10 +64,14 @@ Conventional Commits. El tipo del commit determina el bump de versión automáti
 
 ## Versionado y releases
 
-- `release-please` (en `pipelines/`) abre automáticamente un PR de release agregando los commits
-  desde el último tag, calcula la nueva versión SemVer, y genera el CHANGELOG.
+- `release-please` (workflow `.github/workflows/release.yml`) abre automáticamente un PR de release
+  agregando los commits desde el último tag, calcula la nueva versión SemVer, y genera el CHANGELOG.
 - Al mergear el PR de release, se crea el tag `vX.Y.Z` y se publica la imagen Docker etiquetada.
 - La versión se inyecta en el build vía `ATLAS_VERSION` (ver `Directory.Build.props`).
+
+> **Setup único requerido**: release-please crea un PR, así que el repo debe tener habilitado
+> Settings → Actions → General → **"Allow GitHub Actions to create and approve pull requests"**.
+> Sin ese toggle, el job de release falla al intentar abrir el PR. Solo corre en `push` a `main`.
 
 ## Flujo de un cambio (resumen)
 

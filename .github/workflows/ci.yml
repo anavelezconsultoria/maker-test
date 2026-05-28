@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Build + Test + Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore Atlas.Pars.sln
+
+      - name: Build (warnings as errors)
+        run: dotnet build Atlas.Pars.sln -c Release --no-restore
+
+      - name: Test + coverage
+        run: dotnet test Atlas.Pars.sln -c Release --no-build --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+      - name: Coverage report (ReportGenerator via dotnet tool)
+        run: |
+          dotnet tool install -g dotnet-reportgenerator-globaltool
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          reportgenerator -reports:'coverage/**/coverage.cobertura.xml' -targetdir:coverage/report -reporttypes:TextSummary
+          cat coverage/report/Summary.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/report
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Semgrep
+        run: pip install semgrep
+      # Reglas públicas (sin login/GHAS). Falla solo en hallazgos de severidad ERROR.
+      - name: Scan
+        run: semgrep scan --config p/csharp --config p/secrets --severity ERROR --error
+
+  sca:
+    name: SCA (Trivy filesystem)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Trivy CLI
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      - name: Trivy filesystem scan (falla en CRITICAL)
+        run: trivy fs --scanners vuln,secret --severity CRITICAL --exit-code 1 --ignore-unfixed --no-progress .
+
+  image-scan:
+    name: Docker image scan (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f src/Atlas.Pars.Api/Dockerfile -t atlas-pars:ci .
+      - name: Install Trivy CLI
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      - name: Trivy image scan (falla en CRITICAL)
+        run: trivy image --severity CRITICAL --exit-code 1 --ignore-unfixed --no-progress atlas-pars:ci
+
+  iac-scan:
+    name: IaC scan (Checkov sobre cdk synth)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Synth CloudFormation
+        working-directory: infra
+        run: |
+          npm ci
+          npx cdk synth --context stage=prod --quiet
+      - name: Checkov on synthesized template
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra/cdk.out
+          framework: cloudformation
+          soft_fail: true
+          output_format: cli
