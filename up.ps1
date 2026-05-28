@@ -7,14 +7,20 @@
   y muestra ejemplos de uso. Detener: docker compose -f deploy/docker-compose.yml down
 #>
 param(
-    [switch]$Detached = $true
+    [switch]$Full
 )
 
 $ErrorActionPreference = "Stop"
-$compose = "deploy/docker-compose.yml"
+$composeArgs = @("-f", "deploy/docker-compose.yml")
+if ($Full) {
+    $composeArgs += @("-f", "deploy/docker-compose.full.yml")
+    Write-Host "Perfil: Postgres (RLS real)" -ForegroundColor Cyan
+} else {
+    Write-Host "Perfil: InMemory (usa -Full para Postgres)" -ForegroundColor Cyan
+}
 
 Write-Host "Construyendo y levantando Atlas-PARS..." -ForegroundColor Cyan
-docker compose -f $compose up --build -d
+docker compose @composeArgs up --build -d
 
 Write-Host "Esperando a que /healthz responda..." -ForegroundColor Cyan
 $ready = $false
@@ -42,4 +48,8 @@ Write-Host "Ejemplo (PowerShell):"
 Write-Host '  $body = ''{"actor":{"id":"u1","attributes":{"country":"CO"}},"resource":{"type":"transfer","id":"t1"},"action":"transfer","context":{"amountCop":1000000,"localHour":14}}'''
 Write-Host '  Invoke-RestMethod -Method Post http://localhost:8080/authorize -ContentType application/json -Headers @{ "X-Tenant-Id" = "11111111-1111-1111-1111-111111111111" } -Body $body'
 Write-Host ""
-Write-Host "Detener: docker compose -f $compose down"
+if ($Full) {
+    Write-Host "Detener: docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.full.yml down"
+} else {
+    Write-Host "Detener: docker compose -f deploy/docker-compose.yml down"
+}

@@ -23,6 +23,9 @@ builder.Services
 
 var app = builder.Build();
 
+// Migraciones al startup (solo perfil Postgres). Falla cerrado: si no migra, no arranca.
+Atlas.Pars.Infrastructure.DependencyInjection.MigrateIfPostgres(app.Configuration);
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -178,13 +181,7 @@ static AuthorizeResponseDto ToResponse(SignedDecision d) => new()
     },
 };
 
-static string ToWire(Decision decision) => decision switch
-{
-    Decision.Permit => "PERMIT",
-    Decision.Deny => "DENY",
-    Decision.Challenge => "CHALLENGE",
-    _ => "DENY",
-};
+static string ToWire(Decision decision) => decision.ToCode();
 
 static string Base64Url(byte[] bytes) =>
     Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

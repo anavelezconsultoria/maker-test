@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using Atlas.Pars.Core.Ports;
+using Atlas.Pars.Infrastructure.Hashing;
 
 namespace Atlas.Pars.Infrastructure.Local;
 
@@ -12,7 +11,7 @@ namespace Atlas.Pars.Infrastructure.Local;
 /// </summary>
 public sealed class InMemoryDecisionRepository(InMemoryIdempotencyStore idempotencyStore) : IDecisionRepository
 {
-    private const string GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000";
+    private const string GenesisHash = DecisionChainHash.Genesis;
 
     private readonly ConcurrentDictionary<Guid, List<StoredDecision>> _byTenant = new();
     private readonly ConcurrentDictionary<Guid, object> _locks = new();
@@ -46,11 +45,8 @@ public sealed class InMemoryDecisionRepository(InMemoryIdempotencyStore idempote
     }
 
     /// <summary>Hash chain: sha256(jws ‖ previous_hash). Mismo cálculo que el repo Postgres.</summary>
-    public static string ComputeChainHash(string jws, string previousHash)
-    {
-        var bytes = Encoding.UTF8.GetBytes(jws + "‖" + previousHash);
-        return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    }
+    public static string ComputeChainHash(string jws, string previousHash) =>
+        DecisionChainHash.Compute(jws, previousHash);
 
     /// <summary>Verifica la integridad de la cadena de un tenant (para tests).</summary>
     public bool VerifyChain(Guid tenantId)

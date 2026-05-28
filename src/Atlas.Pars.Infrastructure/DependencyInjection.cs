@@ -3,10 +3,12 @@ using Atlas.Pars.Core.Ports;
 using Atlas.Pars.Infrastructure.Crypto;
 using Atlas.Pars.Infrastructure.Hashing;
 using Atlas.Pars.Infrastructure.Local;
+using Atlas.Pars.Infrastructure.Persistence;
 using Atlas.Pars.Infrastructure.Policies;
 using Atlas.Pars.Infrastructure.Time;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Atlas.Pars.Infrastructure;
 
@@ -73,6 +75,34 @@ public static class DependencyInjection
             return;
         }
 
-        throw new NotSupportedException($"Perfil de persistencia no soportado aún: {persistence}. Use 'InMemory'.");
+        if (string.Equals(persistence, "Postgres", StringComparison.OrdinalIgnoreCase))
+        {
+            var appConnection = config["Atlas:Db:ConnectionString"]
+                ?? throw new InvalidOperationException("Falta Atlas:Db:ConnectionString para el perfil Postgres.");
+
+            services.AddSingleton(_ => NpgsqlDataSource.Create(appConnection));
+            services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
+            services.AddSingleton<IDecisionRepository, PostgresDecisionRepository>();
+            services.AddSingleton<IEventPublisher, LoggingEventPublisher>();
+            return;
+        }
+
+        throw new NotSupportedException($"Perfil de persistencia no soportado: {persistence}. Use 'InMemory' o 'Postgres'.");
+    }
+
+    /// <summary>
+    /// Ejecuta las migraciones si el perfil es Postgres. Se invoca al startup con el rol owner.
+    /// </summary>
+    public static void MigrateIfPostgres(IConfiguration config)
+    {
+        if (!string.Equals(config["Atlas:Persistence"], "Postgres", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var ownerConnection = config["Atlas:Db:MigratorConnectionString"]
+            ?? throw new InvalidOperationException("Falta Atlas:Db:MigratorConnectionString para migrar.");
+
+        DatabaseMigrator.Migrate(ownerConnection);
     }
 }

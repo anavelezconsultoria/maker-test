@@ -31,7 +31,7 @@ public sealed class JwsDecisionSigner(IKeyProvider keyProvider) : IDecisionSigne
             {
                 ["decision_id"] = payload.DecisionId.ToString(),
                 ["tenant_id"] = payload.TenantId.ToString(),
-                ["decision"] = ToWire(payload.Decision),
+                ["decision"] = payload.Decision.ToCode(),
                 ["policy_version"] = payload.PolicyVersion,
                 ["request_digest"] = payload.RequestDigest,
                 ["decided_at"] = payload.DecidedAt.ToUnixTimeSeconds(),
@@ -40,12 +40,4 @@ public sealed class JwsDecisionSigner(IKeyProvider keyProvider) : IDecisionSigne
 
         return Task.FromResult(_handler.CreateToken(descriptor));
     }
-
-    internal static string ToWire(Decision decision) => decision switch
-    {
-        Decision.Permit => "PERMIT",
-        Decision.Deny => "DENY",
-        Decision.Challenge => "CHALLENGE",
-        _ => "DENY",
-    };
 }
