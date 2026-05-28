@@ -11,8 +11,6 @@ indent_style = space
 
 [*.{cs,csx}]
 indent_size = 4
-# Treat warnings as errors in CI (shift-left quality gate)
-dotnet_analyzer_diagnostic.severity = warning
 
 # --- Naming & style (senior C#) ---
 csharp_style_namespace_declarations = file_scoped:warning

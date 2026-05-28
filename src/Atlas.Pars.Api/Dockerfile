@@ -5,7 +5,7 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
 # Copiar manifiestos primero para cachear el restore.
-COPY Directory.Build.props ./
+COPY Directory.Build.props .editorconfig ./
 COPY src/Atlas.Pars.Core/Atlas.Pars.Core.csproj src/Atlas.Pars.Core/
 COPY src/Atlas.Pars.Infrastructure/Atlas.Pars.Infrastructure.csproj src/Atlas.Pars.Infrastructure/
 COPY src/Atlas.Pars.Api/Atlas.Pars.Api.csproj src/Atlas.Pars.Api/
