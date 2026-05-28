@@ -1,0 +1,18 @@
+# Normaliza line endings: el repo almacena LF, checkout respeta la plataforma.
+* text=auto eol=lf
+
+# Binarios explícitos (no normalizar)
+*.png binary
+*.jpg binary
+*.wasm binary
+*.tar.gz binary
+*.pfx binary
+*.p12 binary
+
+# Scripts Windows mantienen CRLF
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Scripts Unix mantienen LF
+*.sh text eol=lf

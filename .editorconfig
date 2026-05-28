@@ -1,0 +1,53 @@
+# Atlas-PARS — EditorConfig
+# https://editorconfig.org
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+[*.{cs,csx}]
+indent_size = 4
+# Treat warnings as errors in CI (shift-left quality gate)
+dotnet_analyzer_diagnostic.severity = warning
+
+# --- Naming & style (senior C#) ---
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_prefer_braces = true:warning
+dotnet_style_require_accessibility_modifiers = always:warning
+dotnet_style_readonly_field = true:warning
+csharp_style_prefer_primary_constructors = true:suggestion
+
+# --- Nullable & safety ---
+dotnet_diagnostic.CS8600.severity = error
+dotnet_diagnostic.CS8602.severity = error
+dotnet_diagnostic.CS8625.severity = error
+
+# --- Security analyzers (CA) treated seriously ---
+dotnet_diagnostic.CA2100.severity = error  # SQL injection review
+dotnet_diagnostic.CA5350.severity = error  # weak crypto
+dotnet_diagnostic.CA5351.severity = error  # broken crypto
+dotnet_diagnostic.CA3075.severity = error  # insecure XML
+
+[*.{json,jsonc,yml,yaml}]
+indent_size = 2
+
+[*.{ts,js}]
+indent_size = 2
+
+[*.{tf,hcl}]
+indent_size = 2
+
+[*.{md,markdown}]
+indent_size = 2
+trim_trailing_whitespace = false  # markdown line breaks
+
+[*.sql]
+indent_size = 2
+
+[Makefile]
+indent_style = tab

@@ -1,0 +1,24 @@
+{
+  // Atlas-PARS markdown lint configuration.
+  //
+  // We follow markdownlint defaults with three exceptions documented below.
+  // Each exception is a conscious project decision, not laziness.
+  "default": true,
+
+  // MD013: line-length. Disabled because ADRs document trade-offs in prose;
+  // arbitrary line-length limits hurt readability of justifications.
+  "MD013": false,
+
+  // MD033: no-inline-html. Disabled because some docs (THREAT-MODEL, RUNBOOK)
+  // benefit from <details> blocks for collapsible sections.
+  "MD033": false,
+
+  // MD041: first-line-h1. Disabled because some sub-docs are intentionally
+  // included without an H1 (they live under a parent H1).
+  "MD041": false,
+
+  // MD060 is a non-standard rule emitted by certain IDE extensions enforcing
+  // "compact" table column style. We use "leading_and_trailing_space" style
+  // (pipes surrounded by single spaces) for readability. Documented here.
+  "MD060": false
+}

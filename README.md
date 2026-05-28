@@ -1,0 +1,192 @@
+# Atlas-PARS — Política de Acceso a Recursos Sensibles
+
+> Servicio de autorización multi-tenant que evalúa políticas declarativas y devuelve
+> `PERMIT | DENY | CHALLENGE` con **trazabilidad criptográfica** de cada decisión.
+>
+> Prueba técnica "Atlas Forge" — Especialista Técnico. Núcleo industrializable (PoC), no monolito completo.
+
+---
+
+## TL;DR
+
+```bash
+# Levantar todo localmente con un solo comando (Windows)
+./up.ps1
+# o en Linux/Mac
+make up
+
+# Probar una decisión
+curl -X POST http://localhost:8080/authorize \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <tenant-scoped-jwt>" \
+  -d '{ "actor": {...}, "resource": {...}, "action": "transfer", "context": {...} }'
+```
+
+Respuesta: una decisión firmada (JWS) verificable offline con la clave pública de `GET /.well-known/jwks.json`.
+
+---
+
+## Qué SÍ construyo (alcance del PoC)
+
+- **API REST** con `POST /authorize`, `POST /authorize/explain` (bonus), `GET /healthz`, `GET /.well-known/jwks.json`.
+- **Motor de políticas declarativas** OPA (Rego) embebido vía WASM — evaluación in-process. Ver [ADR-0001](docs/ADR/0001-policy-engine.md).
+- **Firma criptográfica** de cada decisión con JWS ES256 + AWS KMS (simulado en local). Ver [ADR-0002](docs/ADR/0002-decision-signing.md).
+- **Audit trail append-only** en PostgreSQL con hash chain por tenant. Inmutable y verificable.
+- **Multi-tenant** con Row Level Security + aislamiento criptográfico. Ver [ADR-0003](docs/ADR/0003-multi-tenant.md).
+- **IaC real** (AWS CDK) — desplegable, no desplegado. Costo $0 en PoC.
+- **CI/CD declarativo** con gates de seguridad shift-left (SAST, SCA, image scan, IaC scan).
+- **Observabilidad**: logs estructurados, métricas OpenTelemetry, health check no trivial.
+
+## Qué NO construyo (y por qué)
+
+> La rúbrica premia "saber decir no a lo innecesario". Estas son decisiones conscientes, no omisiones.
+
+| No hago | Por qué |
+|---|---|
+| **Frontend / UI** | El enunciado dice explícito que no se evalúa. Costo de oportunidad cero. |
+| **Mensajería (Kafka/SNS/SQS)** | El flujo es sync request/response. Añadir un broker sería complejidad sin caso de uso. |
+| **gRPC** | REST + OpenAPI cubre el caso y el evaluador lo prueba sin setup de `.proto`. Migration path documentado. |
+| **Multi-region** | Single region (`us-east-1`) en PoC. ADR documenta el path a multi-region. |
+| **Deploy real a la nube** | `cdk synth` + `cdk diff` como evidencia. El enunciado pide "desplegable, no desplegado". Costo $0. |
+| **Cobertura 70% global** | Solo en la lógica de evaluación + firma (donde importa). El plumbing trivial no se persigue. Documentado abajo. |
+| **Cedar como motor** | Evaluado seriamente (42-80× más rápido, AWS-native). Descartado para este PoC por el bonus `/explain`. Ver ADR-0001. |
+| **Bonus A/B/C** | Solo el bonus D (`/authorize/explain`). Una idea bien hecha > tres a medias. |
+
+---
+
+## Arquitectura (resumen)
+
+Arquitectura hexagonal. El flujo de una autorización, con la frontera de consistencia explícita
+(fuerte hasta el commit; eventual solo para downstream):
+
+```mermaid
+flowchart TD
+    C[Servicio Squad] -->|POST /authorize, JWT| EP[AuthorizeEndpoint]
+    EP -->|tenant_id del JWT, correlation_id| AS[AuthorizationService]
+
+    AS --> IDEM{Inbox: idem-key visto?}
+    IDEM -->|igual digest| CACHE[Devolver decision cacheada]
+    IDEM -->|digest distinto| C409[409 Conflict]
+    IDEM -->|nuevo| OPA[OPA WASM: evaluar politica]
+
+    OPA --> KMS[JwsKmsSigner: firmar JWS ES256<br/>FUERA del lock]
+
+    subgraph TX["Transaccion - consistencia FUERTE - commit antes de responder"]
+        KMS --> LOCK[advisory_lock por tenant]
+        LOCK --> CHAIN[hash chain: sha256 jws + prev]
+        CHAIN --> INS[INSERT append-only en policy_decisions]
+        INS --> COMMIT[(COMMIT - la decision YA es auditable)]
+    end
+
+    COMMIT --> RESP[200: decision, jws, policyVersion, decisionId]
+    COMMIT -.->|async, consistencia EVENTUAL| EVT[OutboxPublisher -> SIEM / analytics]
+
+    KMS -.firma con.-> KMSAWS[(AWS KMS<br/>clave privada ES256)]
+    INS -.RLS multi-tenant.-> PG[(PostgreSQL<br/>append-only + RLS)]
+
+    classDef strong fill:#dde7ff,stroke:#3355aa;
+    classDef eventual fill:#f0f0f0,stroke:#999,stroke-dasharray: 4 3;
+    class TX,COMMIT strong;
+    class EVT eventual;
+```
+
+Lectura del diagrama:
+
+- Todo lo dentro de la transacción (firma ya hecha, lock por tenant, hash chain, INSERT, COMMIT) es
+  **fuertemente consistente**: la respuesta `200` solo sale despues del COMMIT. No hay autorizaciones fantasma.
+- La firma KMS ocurre **fuera** del lock para no serializar la llamada lenta a KMS por tenant.
+- Lo único **eventualmente consistente** es la publicación a downstream (línea punteada): no crítico para la decisión.
+
+Diagrama C4 completo (niveles 1-3), secuencia y vista de despliegue en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Modelo de consistencia completo en [ADR-0005](docs/ADR/0005-consistency-model.md).
+
+Diagrama C4 completo (niveles 1-3) en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Stack y decisiones
+
+| Componente | Elección | ADR |
+|---|---|---|
+| Lenguaje | C# / .NET 8, Minimal API | — (obligatorio por enunciado) |
+| Cloud | AWS (`us-east-1`) | [ADR-0003](docs/ADR/0003-multi-tenant.md) discute infra |
+| IaC | AWS CDK v2 (TypeScript) | — |
+| Motor de políticas | OPA (Rego) via WASM embebido | [ADR-0001](docs/ADR/0001-policy-engine.md) |
+| Firma | JWS ES256 + AWS KMS | [ADR-0002](docs/ADR/0002-decision-signing.md) |
+| Persistencia audit | PostgreSQL append-only + hash chain | [ADR-0003](docs/ADR/0003-multi-tenant.md) |
+| Multi-tenant | Shared schema + RLS + tenant_id firmado | [ADR-0003](docs/ADR/0003-multi-tenant.md) |
+| Consistencia | Decisión+audit fuerte (síncrono); downstream eventual | [ADR-0005](docs/ADR/0005-consistency-model.md) |
+| Runtime local | docker-compose | — |
+
+---
+
+## Estructura del repositorio
+
+```text
+atlas-pars/
+├── src/
+│   ├── Atlas.Pars.Api/             # Minimal API (endpoints, middleware, DI)
+│   ├── Atlas.Pars.Core/            # Dominio + application services + puertos (interfaces)
+│   └── Atlas.Pars.Infrastructure/  # Adaptadores: OPA, KMS, Postgres
+├── tests/
+│   ├── Atlas.Pars.UnitTests/       # Lógica de evaluación + firma (cobertura ≥70%)
+│   ├── Atlas.Pars.IntegrationTests/# E2E con Testcontainers (Postgres + LocalStack)
+│   ├── load/                       # NBomber (latencia P95)
+│   ├── db/                         # pgTAP (RLS, índices, append-only)
+│   └── interop/                    # Verificación JWS cross-lang (Python, Node)
+├── policies/                       # Rego policies + tests
+├── infra/                          # AWS CDK
+├── deploy/                         # docker-compose.yml, pgbouncer.ini
+├── pipelines/                      # GitHub Actions
+├── docs/
+│   ├── ARCHITECTURE.md             # C4
+│   ├── ADR/                        # Architecture Decision Records (6)
+│   ├── THREAT-MODEL.md             # STRIDE
+│   ├── RUNBOOK.md                  # Operación: rotar llaves, rollback, investigar DENY
+│   └── COSTS.md                    # Estimación de costos AWS
+├── CONTRIBUTING.md                 # Branch protection, gates, conventional commits
+├── AI-JOURNAL.md                   # Uso profesional de IA en esta prueba
+├── BACKLOG.md                      # Lo que quedó fuera, priorizado
+└── README.md
+```
+
+---
+
+## Estrategia de pruebas
+
+Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
+
+- **Alta cobertura** (≥90%): `PolicyEvaluator`, `DecisionSigner`, `DecisionVerifier`, `HashChain`.
+- **Cobertura media**: `AuthorizationService` (orquestación).
+- **No perseguimos cobertura**: DTOs, mappers triviales, configuración de DI. Verificarlos es testear el compilador.
+- **Tests de comportamiento, no de implementación**: los tests E2E verifican aislamiento multi-tenant real (RLS), no mocks de mocks.
+
+---
+
+## Seguridad
+
+- **Firma**: JWS ES256, clave en KMS, nunca rolled-your-own. Mitigación explícita de algorithm confusion.
+- **Multi-tenant**: RLS fail-closed, aislamiento criptográfico, hash chain por tenant.
+- **Secrets**: ninguno hardcoded. KMS + `dotnet user-secrets` local. `.gitignore` cubre llaves/PEM/.env.
+- **Threat model STRIDE**: ver [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+- **Pipeline**: SAST (Semgrep), SCA (Trivy), image scan (Trivy), IaC scan (Checkov).
+
+---
+
+## Documentación
+
+- [Arquitectura C4](docs/ARCHITECTURE.md)
+- [ADRs](docs/ADR/) — 6 decisiones con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus explain, modelo de consistencia, entornos)
+- [CONTRIBUTING](CONTRIBUTING.md) — branch protection, gates de calidad, conventional commits
+- [Threat Model STRIDE](docs/THREAT-MODEL.md)
+- [Runbook operativo](docs/RUNBOOK.md)
+- [Costos AWS estimados](docs/COSTS.md)
+- [AI-JOURNAL](AI-JOURNAL.md) — cómo usé IA en esta prueba
+- [Backlog priorizado](BACKLOG.md) — lo que haría a continuación
+
+---
+
+## Estado de implementación
+
+Ver [BACKLOG.md](BACKLOG.md) para el detalle de qué está hecho y qué queda. Este repo prioriza
+**decisiones argumentadas + infra real + seguridad** sobre cantidad de features, alineado con la rúbrica.

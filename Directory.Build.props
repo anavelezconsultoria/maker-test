@@ -1,0 +1,39 @@
+<Project>
+
+  <!--
+    Atlas-PARS — solution-wide MSBuild properties.
+    Centraliza configuración común para todos los proyectos (DRY).
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- Calidad: warnings = errors en build (shift-left). -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsAsErrors />
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <AnalysisMode>AllEnabledByDefault</AnalysisMode>
+
+    <!-- Determinismo y supply-chain. -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- Documentación XML para análisis. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591: no exigir doc XML en cada miembro público (ruido en PoC). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <Authors>Ana Karina Velez Jurado</Authors>
+    <Product>Atlas-PARS</Product>
+  </PropertyGroup>
+
+  <!-- Versionado semántico inyectado por CI (release-please / GitVersion). -->
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <Version Condition="'$(ATLAS_VERSION)' != ''">$(ATLAS_VERSION)</Version>
+  </PropertyGroup>
+
+</Project>

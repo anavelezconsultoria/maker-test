@@ -1,0 +1,75 @@
+# ===== Secrets — NUNCA commitear (bandera roja de la prueba) =====
+local/keys/
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+**/secrets/*
+aws-credentials*
+*.tfvars
+!example.tfvars
+
+# ===== .NET =====
+bin/
+obj/
+out/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+artifacts/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+TestResults/
+[Cc]overage*/
+coverage*.json
+coverage*.xml
+coverage*.info
+*.coverage
+*.coveragexml
+BenchmarkDotNet.Artifacts/
+
+# ===== AWS CDK (infra/, TypeScript) =====
+node_modules/
+cdk.out/
+*.js
+!jest.config.js
+*.d.ts
+*.tsbuildinfo
+.cdk.staging/
+cdk.context.json
+
+# ===== OPA / WASM build artifacts =====
+policies/**/bundle.tar.gz
+policies/**/*.wasm
+.opa/
+
+# ===== Docker / local runtime =====
+.docker-data/
+pgdata/
+**/*.local.yml
+
+# ===== IDE / OS =====
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*.log
+
+# ===== LocalStack =====
+.localstack/
+volume/
