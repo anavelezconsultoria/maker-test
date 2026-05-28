@@ -13,13 +13,13 @@
     "test": "echo \"no infra unit tests yet\" && exit 0"
   },
   "devDependencies": {
-    "@types/node": "20.14.0",
-    "aws-cdk": "2.160.0",
+    "@types/node": "20.19.41",
+    "aws-cdk": "2.1125.0",
     "ts-node": "10.9.2",
-    "typescript": "5.5.4"
+    "typescript": "5.9.3"
   },
   "dependencies": {
-    "aws-cdk-lib": "2.160.0",
+    "aws-cdk-lib": "2.257.0",
     "constructs": "^10.3.0"
   }
 }
