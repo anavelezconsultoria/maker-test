@@ -23,33 +23,44 @@ y la preparación de la defensa. La IA propuso; yo decidí.
 
 ## 2. Tres prompts que diseñé (y por qué así)
 
-### Prompt 1 — Encuadre del rol antes de cualquier output
+### Prompt 1 — Encuadre del rol y de la rúbrica antes de cualquier output
 
-> *"Revisa esta prueba técnica como CTO senior y arquitecto experto. Aplica criterio de
-> arquitectura, no generes features de relleno. El servicio es .NET 8 obligatorio — no asumas
-> un stack distinto al exigido."*
+> *"Léete la prueba y la rúbrica antes de proponer nada. Encuádrate como CTO senior: prioriza por
+> dónde dan los puntos (infra, seguridad, arquitectura), dime explícitamente qué NO vale la pena
+> hacer y por qué, y respeta la restricción dura de .NET 8 — no arrastres mi stack habitual. No
+> quiero features, quiero criterio."*
 
-**Por qué así**: necesitaba que la IA aplicara criterio de arquitecta senior, no que vomitara
-features. La restricción del stack fue clave: la IA tendía a arrastrar decisiones de stacks que no
-son los exigidos por la prueba. Forcé que respetara .NET 8 desde el primer output.
+**Por qué así**: un senior lee la rúbrica antes de codificar. Quería que la IA priorizara por peso
+(Infra + Seguridad + Arquitectura = 53% del puntaje) y que me dijera qué recortar — "saber decir
+no a lo innecesario" es un criterio explícito de la rúbrica. La restricción de .NET 8 fue clave:
+domino AWS y la IA tendía a arrastrar mis defaults; la corté desde el primer output. Esto produjo
+la sección "qué NO construyo" del README, no una lista de features de relleno.
 
-### Prompt 2 — Validación contra industria, no contra intuición
+### Prompt 2 — Búscame el error, no la razón (validación adversarial)
 
-> *"Busca en fuentes actuales los lineamientos de buenas prácticas de arquitectura cloud y de
-> seguridad, contrasta mis ADRs contra ellas, y dime puntualmente qué debo revisar."*
+> *"No me des la razón. Contrasta mis ADRs contra fuentes actuales (tu conocimiento tiene fecha de
+> corte) y dime dónde estoy equivocada o desactualizada, no dónde acerté. Lista los hallazgos por
+> severidad y qué debo revisar yo — tú propones, yo valido."*
 
-**Por qué así**: no quería que la IA me diera la razón. Le pedí que confrontara mis ADRs con
-fuentes externas actuales. Esto destapó la noticia de la transición de OPA (ver §5) que mi
-draft inicial ignoraba. El "dime qué reviso" me devolvió el control: la IA propone, yo valido.
+**Por qué así**: no quería un asistente complaciente. La IA tiene fecha de corte, así que le exigí
+contrastar mis ADRs con fuentes actuales y decirme dónde estaba desactualizada, no dónde tenía
+razón. Eso destapó la transición de gobernanza de OPA (Apple, ago 2025) que mi draft ignoraba, y
+corrigió una latencia de KMS que yo había subestimado (ver §5). El "tú propones, yo valido"
+mantiene el criterio en mí, no en la IA.
 
-### Prompt 3 — Explicación en mi nivel, no en jerga
+### Prompt 3 — Exigir opciones con trade-offs, no una respuesta cerrada
 
-> *"No domino al detalle [composite index / pgbouncer mode / hash chain race]. Explícamelo con
-> criterio de arquitecto senior para poder defenderlo, no para aceptarlo a ciegas."*
+> *"No me des una sola respuesta para [la decisión técnica]. Dame 2-3 caminos viables con sus
+> trade-offs (costo, performance, riesgo, mantenibilidad), una recomendación argumentada y por
+> qué descartar los otros. La decisión la tomo yo; explícalo como para defenderlo sin IA."*
 
-**Por qué así**: cuando la IA introdujo conceptos de RLS/KMS que no dominaba al detalle, en vez
-de aceptarlos a ciegas (riesgo en la sustentación), pedí explicación con analogías. Defender algo
-exige entenderlo. Un prompt honesto de "explícame" vale más que fingir que sé.
+**Por qué así**: cuando no domino un detalle al nivel necesario, un CTO senior no pide "la
+respuesta" — pide el **espacio de decisión**. Forzar alternativas con trade-offs me deja a mí el
+criterio (no a la IA) y me obliga a entender el porqué de cada opción. Es un prompt cuestionable
+por diseño: obliga a la IA a defender y a descartar, no a entregar una caja negra. Así decidí, por
+ejemplo, **mantener OPA sobre Cedar** pese a que Cedar es 42-80× más rápido: el bonus de "explain"
+y la madurez del ecosistema .NET pesaron más para este PoC (ver ADR-0001). Una caja negra no se
+defiende en una sustentación; un trade-off elegido conscientemente, sí.
 
 ---
 
