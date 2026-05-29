@@ -108,8 +108,6 @@ Lectura del diagrama:
 Diagrama C4 completo (niveles 1-3), secuencia y vista de despliegue en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Modelo de consistencia completo en [ADR-0005](docs/ADR/0005-consistency-model.md).
 
-Diagrama C4 completo (niveles 1-3) en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
 ---
 
 ## Stack y decisiones
@@ -137,15 +135,15 @@ atlas-pars/
 │   ├── Atlas.Pars.Core/            # Dominio + application services + puertos (interfaces)
 │   └── Atlas.Pars.Infrastructure/  # Adaptadores: OPA, KMS, Postgres
 ├── tests/
-│   ├── Atlas.Pars.UnitTests/       # Lógica de evaluación + firma (cobertura ≥70%)
-│   ├── Atlas.Pars.IntegrationTests/# E2E con Testcontainers (Postgres + LocalStack)
-│   ├── load/                       # NBomber (latencia P95)
-│   ├── db/                         # pgTAP (RLS, índices, append-only)
-│   └── interop/                    # Verificación JWS cross-lang (Python, Node)
-├── policies/                       # Rego policies + tests
-├── infra/                          # AWS CDK
-├── deploy/                         # docker-compose.yml, pgbouncer.ini
-├── pipelines/                      # GitHub Actions
+│   ├── Atlas.Pars.UnitTests/       # Evaluación + firma + hash chain + paridad OPA (cobertura ≥70%)
+│   ├── Atlas.Pars.IntegrationTests/# E2E con WebApplicationFactory (authorize, JWT, JWKS, 409)
+│   ├── Atlas.Pars.PostgresTests/   # Testcontainers: RLS, hash chain, append-only, fail-closed
+│   └── interop/                    # Verificación JWS cross-language (Node + jose)
+├── policies/                       # Políticas Rego + tests (opa test)
+├── infra/                          # AWS CDK (TypeScript)
+├── deploy/                         # docker-compose.yml + docker-compose.full.yml (Postgres + Jaeger)
+├── .github/workflows/              # CI/CD as code (ci.yml, release.yml)
+├── pipelines/                      # README → los workflows viven en .github/workflows
 ├── docs/
 │   ├── ARCHITECTURE.md             # C4
 │   ├── ADR/                        # Architecture Decision Records (6)
@@ -160,14 +158,11 @@ atlas-pars/
 
 ---
 
-## Estrategia de pruebas
+**38 pruebas** en 3 proyectos: unitarias, integración E2E (WebApplicationFactory) y Postgres real (Testcontainers). Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
 
-Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
-
-- **Alta cobertura** (≥90%): `PolicyEvaluator`, `DecisionSigner`, `DecisionVerifier`, `HashChain`.
-- **Cobertura media**: `AuthorizationService` (orquestación).
+- **Alta cobertura** (≥90%): evaluador, `JwsDecisionSigner`/`Verifier`, digester, hash chain, `AuthorizationService`.
 - **No perseguimos cobertura**: DTOs, mappers triviales, configuración de DI. Verificarlos es testear el compilador.
-- **Tests de comportamiento, no de implementación**: los tests E2E verifican aislamiento multi-tenant real (RLS), no mocks de mocks.
+- **Tests de comportamiento, no de implementación**: aislamiento multi-tenant real con RLS (Testcontainers), algorithm-confusion (rechazo de `alg=none`/HS256), paridad OPA vs evaluador de referencia, concurrencia del hash chain.
 
 ---
 
