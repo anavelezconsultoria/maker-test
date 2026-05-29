@@ -23,28 +23,28 @@ Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte 
 - [x] Núcleo .NET 8 hexagonal (Core/Infrastructure/Api), `POST /authorize` + `/authorize/explain` (bonus) + `/healthz` no trivial + `/.well-known/jwks.json`
 - [x] Firma JWS ES256 (clave local dev) + verificador con lista blanca de alg (mitiga algorithm confusion)
 - [x] Hash chain por tenant + idempotencia con request_digest (409 en conflicto)
-- [x] Evaluador de referencia en C# + políticas Rego (6/6 tests en OPA), fail-closed
-- [x] 26 pruebas (20 unit + 6 integración E2E con WebApplicationFactory), todas verdes, cobertura recolectada
-- [x] Despliegue local de un comando (docker-compose + up.ps1/up.sh), validado
+- [x] Motor OPA WASM real (bundle compilado del Rego, embebido) + evaluador C# de referencia + 5 tests de paridad; Rego 6/6 en OPA, fail-closed
+- [x] Persistencia Postgres real: RLS habilitada+forzada, append-only (REVOKE UPDATE/DELETE), advisory lock por tenant, índices tenant-leading; 5 tests con Testcontainers (aislamiento, hash chain, fail-closed)
+- [x] Autenticación JWT bearer (tenant_id del claim firmado) + endpoint dev `/token`; token inválido -> 401
+- [x] Observabilidad OpenTelemetry (trazas + métricas, exportador OTLP -> Jaeger), validado en Jaeger
+- [x] 38 pruebas (25 unit + 8 integración E2E + 5 Postgres), todas verdes, cobertura ≥70% medida en la lógica de evaluación/firma
+- [x] Despliegue local de un comando (docker-compose; perfil `full` con Postgres + Jaeger), validado end-to-end
 - [x] IaC AWS CDK (VPC, ECS Fargate+ALB, RDS, KMS ECC_NIST_P256, S3, Secrets Manager) synth-validado en dev/staging/prod, menor privilegio
-- [x] Pipeline GH Actions (build+test+cov, CodeQL, Trivy fs+imagen, Checkov) + release-please
+- [x] Pipeline GH Actions compatible con repo privado (build+test+cov, Semgrep, Trivy fs+imagen vía CLI, Checkov) + release-please
 
 ---
 
-## Pendiente — Profundizar adaptadores (la arquitectura ya los soporta vía puertos/perfiles)
+## Pendiente (no crítico — la arquitectura ya lo soporta vía puertos/perfiles)
 
 | Item | Estado actual | Estimación |
 |---|---|---|
-| `OpaWasmAdapter` (cargar el bundle Rego en .NET vía OpaDotNet.Wasm) | Evaluador estático C# (espejo del Rego ya validado) | 2h |
-| Adaptador Postgres (Npgsql/Dapper + DbUp + RLS + advisory lock) | Stores en memoria con hash chain equivalente | 2h |
-| `JwsKmsSigner` (AWSSDK.KMS) | Clave local ECDSA (puerto IKeyProvider listo para swap) | 1.5h |
-| OpenTelemetry export de trazas | Logs estructurados JSON | 1h |
-| Tenant desde JWT (hoy header `X-Tenant-Id` en dev) | Header dev gated | 1h |
-| pgTAP para RLS + índices | Requiere el adaptador Postgres primero | 0.5h |
+| `JwsKmsSigner` (AWSSDK.KMS) | Clave local ECDSA. El enunciado acepta "KMS-simulado"; el puerto `IKeyProvider` está listo para el swap | 1.5h |
+| Test de carga NBomber | P95 estimado en ADR-0005 (~103 ms); falta validarlo empíricamente | 1h |
+| pgTAP para RLS | Hoy el aislamiento RLS se valida vía 5 tests Testcontainers en C# (equivalente) | 0.5h |
 
-> Nota: el `DependencyInjection` ya selecciona perfil por configuración
-> (`Atlas:Persistence|PolicyEngine|Signing`). Cambiar de InMemory/Static/Local a
-> Postgres/Opa/Kms es añadir el adaptador y la cadena de conexión, sin tocar el dominio.
+> Nota: el `DependencyInjection` selecciona perfil por configuración
+> (`Atlas:Persistence|PolicyEngine|Signing`). El núcleo corre con OPA WASM + Postgres + JWT reales;
+> lo único simulado es la firma (clave local vs KMS), explícitamente permitido por el enunciado.
 
 ---
 
