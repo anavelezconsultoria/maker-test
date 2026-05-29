@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Atlas.Pars.Infrastructure.Crypto;
@@ -129,6 +130,38 @@ public sealed class AuthorizeEndpointTests(WebApplicationFactory<Program> factor
         var client = Client();
         var response = await client.GetAsync("/healthz");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Valid_jwt_authorizes_with_tenant_from_claim()
+    {
+        var client = Client();
+
+        // Emite un token de dev para Tenant A vía el endpoint /token.
+        var tokenResp = await client.PostAsJsonAsync("/token", new { tenantId = TenantA });
+        Assert.Equal(HttpStatusCode.OK, tokenResp.StatusCode);
+        var token = (await tokenResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+
+        // Usa el token (sin header X-Tenant-Id): el tenant sale del claim firmado.
+        var req = new HttpRequestMessage(HttpMethod.Post, "/authorize") { Content = JsonContent.Create(PermitBody()) };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var resp = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var jws = (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("jws").GetString()!;
+        Assert.Equal(TenantA, new JsonWebTokenHandler().ReadJsonWebToken(jws).GetClaim("tenant_id").Value);
+    }
+
+    [Fact]
+    public async Task Invalid_jwt_is_rejected_with_401()
+    {
+        var client = Client();
+        var req = new HttpRequestMessage(HttpMethod.Post, "/authorize") { Content = JsonContent.Create(PermitBody()) };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "not.a.valid.token");
+
+        var resp = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
     }
 
     private static async Task<string> PostAndGetJws(HttpClient client, string tenant)

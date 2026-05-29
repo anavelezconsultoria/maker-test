@@ -1,0 +1,13 @@
+{
+  "name": "atlas-pars-interop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Verificación cross-language de decisiones JWS de Atlas (Node + jose)",
+  "scripts": {
+    "verify": "node verify.mjs"
+  },
+  "dependencies": {
+    "jose": "^5.9.6"
+  }
+}

@@ -11,18 +11,25 @@
 
 ```bash
 # Levantar todo localmente con un solo comando (Windows)
-./up.ps1
+./up.ps1            # perfil InMemory  |  ./up.ps1 -Full  para Postgres real
 # o en Linux/Mac
-make up
+make up             # make up-full para Postgres + Jaeger
 
-# Probar una decisión
+# Opción dev (DevMode): el tenant va por header X-Tenant-Id
 curl -X POST http://localhost:8080/authorize \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <tenant-scoped-jwt>" \
-  -d '{ "actor": {...}, "resource": {...}, "action": "transfer", "context": {...} }'
+  -H "X-Tenant-Id: 11111111-1111-1111-1111-111111111111" \
+  -d '{"actor":{"id":"u1","attributes":{"country":"CO"}},"resource":{"type":"transfer","id":"t1"},"action":"transfer","context":{"amountCop":1000000,"localHour":14}}'
+
+# Opción JWT (path de producción): mintea un token de dev y úsalo como Bearer
+TOKEN=$(curl -s -X POST http://localhost:8080/token -H "Content-Type: application/json" \
+  -d '{"tenantId":"11111111-1111-1111-1111-111111111111"}' | jq -r .token)
+curl -X POST http://localhost:8080/authorize -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{ ...mismo body... }'
 ```
 
-Respuesta: una decisión firmada (JWS) verificable offline con la clave pública de `GET /.well-known/jwks.json`.
+Respuesta: una decisión firmada (JWS) verificable offline con la clave pública de `GET /.well-known/jwks.json`
+(ver el verificador cross-language en [tests/interop/verify.mjs](tests/interop/verify.mjs)).
 
 ---
 
@@ -33,9 +40,10 @@ Respuesta: una decisión firmada (JWS) verificable offline con la clave pública
 - **Firma criptográfica** de cada decisión con JWS ES256 + AWS KMS (simulado en local). Ver [ADR-0002](docs/ADR/0002-decision-signing.md).
 - **Audit trail append-only** en PostgreSQL con hash chain por tenant. Inmutable y verificable.
 - **Multi-tenant** con Row Level Security + aislamiento criptográfico. Ver [ADR-0003](docs/ADR/0003-multi-tenant.md).
+- **Autenticación** JWT bearer: el `tenant_id` se deriva del claim firmado; token inválido → 401 (header dev gated por `DevMode`). Ver THREAT-MODEL T1.
 - **IaC real** (AWS CDK) — desplegable, no desplegado. Costo $0 en PoC.
 - **CI/CD declarativo** con gates de seguridad shift-left (SAST, SCA, image scan, IaC scan).
-- **Observabilidad**: logs estructurados, métricas OpenTelemetry, health check no trivial.
+- **Observabilidad**: logs estructurados + OpenTelemetry (trazas + métricas → Jaeger), health check no trivial.
 
 ## Qué NO construyo (y por qué)
 
@@ -181,6 +189,7 @@ Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
 - [Threat Model STRIDE](docs/THREAT-MODEL.md)
 - [Runbook operativo](docs/RUNBOOK.md)
 - [Costos AWS estimados](docs/COSTS.md)
+- [Cookbook de políticas (Rego)](docs/POLICIES.md)
 - [AI-JOURNAL](AI-JOURNAL.md) — cómo usé IA en esta prueba
 - [Backlog priorizado](BACKLOG.md) — lo que haría a continuación
 
