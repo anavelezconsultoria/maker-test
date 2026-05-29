@@ -74,3 +74,10 @@ public sealed record ChallengeDto
     [JsonPropertyName("reason")]
     public required string Reason { get; init; }
 }
+
+/// <summary>Cuerpo del endpoint de desarrollo POST /token (emite un JWT de prueba).</summary>
+public sealed record TokenRequestDto
+{
+    [JsonPropertyName("tenantId")]
+    public string TenantId { get; init; } = string.Empty;
+}

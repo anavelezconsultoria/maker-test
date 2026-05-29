@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using Atlas.Pars.Api.Dtos;
 using Atlas.Pars.Api.HealthChecks;
 using Atlas.Pars.Api.Telemetry;
@@ -8,6 +9,9 @@ using Atlas.Pars.Core.Domain;
 using Atlas.Pars.Core.Exceptions;
 using Atlas.Pars.Infrastructure;
 using Atlas.Pars.Infrastructure.Crypto;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -51,10 +55,36 @@ builder.Services.AddOpenTelemetry()
         }
     });
 
+// Autenticación JWT. El tenant_id se deriva del token validado (THREAT-MODEL T1). En dev se admite
+// una clave simétrica (HS256) y un endpoint /token para emitir tokens de prueba; en producción se
+// apunta a un IdP (OIDC authority + claves asimétricas) — solo cambia la configuración del esquema.
+var auth = builder.Configuration.GetSection("Atlas:Auth");
+var devSigningKey = auth["DevSigningKey"] ?? "atlas-dev-only-signing-key-change-me-in-prod-0001";
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = auth["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = auth["Audience"],
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(devSigningKey)),
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+        };
+    });
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 // Migraciones al startup (solo perfil Postgres). Falla cerrado: si no migra, no arranca.
 Atlas.Pars.Infrastructure.DependencyInjection.MigrateIfPostgres(app.Configuration);
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -63,10 +93,11 @@ app.UseSwaggerUI();
 app.MapPost("/authorize", async (
     AuthorizeRequestDto dto,
     HttpContext http,
+    IConfiguration config,
     AuthorizationService service,
     CancellationToken ct) =>
 {
-    if (!TryResolveTenant(http, out var tenantId))
+    if (!TryResolveTenant(http, config, out var tenantId))
     {
         return Results.Problem(statusCode: 401, title: "tenant no resuelto",
             detail: "falta el tenant autenticado (JWT claim tenant_id o, en dev, header X-Tenant-Id)");
@@ -105,10 +136,11 @@ app.MapPost("/authorize", async (
 app.MapPost("/authorize/explain", async (
     AuthorizeRequestDto dto,
     HttpContext http,
+    IConfiguration config,
     AuthorizationService service,
     CancellationToken ct) =>
 {
-    if (!TryResolveTenant(http, out var tenantId))
+    if (!TryResolveTenant(http, config, out var tenantId))
     {
         return Results.Problem(statusCode: 401, title: "tenant no resuelto");
     }
@@ -164,20 +196,55 @@ app.MapGet("/.well-known/jwks.json", (IKeyProvider keyProvider) =>
 
 app.MapHealthChecks("/healthz");
 
+// Endpoint de desarrollo para emitir tokens de prueba. Solo se mapea si Atlas:Auth:DevMode = true.
+if (app.Configuration.GetValue<bool>("Atlas:Auth:DevMode"))
+{
+    app.MapPost("/token", (TokenRequestDto req, IConfiguration config) =>
+        Results.Ok(new { token = MintDevToken(req.TenantId, config) }));
+}
+
 app.Run();
 
-static bool TryResolveTenant(HttpContext http, out Guid tenantId)
+static bool TryResolveTenant(HttpContext http, IConfiguration config, out Guid tenantId)
 {
-    // Producción: tenant_id del JWT validado. PoC/dev: header X-Tenant-Id (gated por entorno).
-    // El path JWT se documenta en THREAT-MODEL T1; aquí se usa el header para correr sin IdP.
-    var claim = http.User.FindFirst("tenant_id")?.Value;
-    if (Guid.TryParse(claim, out tenantId))
+    tenantId = Guid.Empty;
+
+    // 1. JWT validado: el tenant_id sale del claim firmado (THREAT-MODEL T1).
+    if (http.User.Identity?.IsAuthenticated == true)
     {
-        return true;
+        return Guid.TryParse(http.User.FindFirst("tenant_id")?.Value, out tenantId);
     }
 
-    var header = http.Request.Headers["X-Tenant-Id"].FirstOrDefault();
-    return Guid.TryParse(header, out tenantId);
+    // 2. Llegó un Bearer pero no autenticó -> token inválido/expirado -> rechazar (no caer al header).
+    if (http.Request.Headers.ContainsKey("Authorization"))
+    {
+        return false;
+    }
+
+    // 3. Solo en DevMode: fallback al header X-Tenant-Id (para curl/demo sin IdP). En prod = false.
+    if (config.GetValue<bool>("Atlas:Auth:DevMode"))
+    {
+        return Guid.TryParse(http.Request.Headers["X-Tenant-Id"].FirstOrDefault(), out tenantId);
+    }
+
+    return false;
+}
+
+static string MintDevToken(string tenantId, IConfiguration config)
+{
+    var auth = config.GetSection("Atlas:Auth");
+    var key = auth["DevSigningKey"] ?? "atlas-dev-only-signing-key-change-me-in-prod-0001";
+    var descriptor = new SecurityTokenDescriptor
+    {
+        Issuer = auth["Issuer"],
+        Audience = auth["Audience"],
+        Expires = DateTime.UtcNow.AddHours(1),
+        SigningCredentials = new SigningCredentials(
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+            SecurityAlgorithms.HmacSha256),
+        Claims = new Dictionary<string, object> { ["tenant_id"] = tenantId },
+    };
+    return new JsonWebTokenHandler().CreateToken(descriptor);
 }
 
 static AuthorizationRequest MapRequest(AuthorizeRequestDto dto, Guid tenantId, HttpContext http)
