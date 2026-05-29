@@ -1,12 +1,16 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using Atlas.Pars.Api.Dtos;
 using Atlas.Pars.Api.HealthChecks;
+using Atlas.Pars.Api.Telemetry;
 using Atlas.Pars.Core;
 using Atlas.Pars.Core.Domain;
 using Atlas.Pars.Core.Exceptions;
 using Atlas.Pars.Infrastructure;
 using Atlas.Pars.Infrastructure.Crypto;
-using Microsoft.AspNetCore.Mvc;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +24,32 @@ builder.Services.AddSwaggerGen();
 builder.Services
     .AddHealthChecks()
     .AddCheck<SigningReadinessCheck>("signing", tags: ["ready"]);
+
+// Observabilidad: OpenTelemetry (trazas + métricas). El exportador OTLP se activa solo si hay
+// endpoint configurado (OTEL_EXPORTER_OTLP_ENDPOINT), para no generar ruido de conexión en local.
+var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService(AtlasTelemetry.ServiceName))
+    .WithTracing(t =>
+    {
+        t.AddSource(AtlasTelemetry.ServiceName)
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation();
+        if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+        {
+            t.AddOtlpExporter();
+        }
+    })
+    .WithMetrics(m =>
+    {
+        m.AddMeter(AtlasTelemetry.ServiceName)
+            .AddAspNetCoreInstrumentation()
+            .AddRuntimeInstrumentation();
+        if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+        {
+            m.AddOtlpExporter();
+        }
+    });
 
 var app = builder.Build();
 
@@ -44,13 +74,28 @@ app.MapPost("/authorize", async (
 
     var request = MapRequest(dto, tenantId, http);
 
+    using var activity = AtlasTelemetry.ActivitySource.StartActivity("authorize");
+    activity?.SetTag("atlas.tenant_id", tenantId.ToString());
+    activity?.SetTag("atlas.correlation_id", request.CorrelationId.ToString());
+    var sw = Stopwatch.StartNew();
+
     try
     {
         var decision = await service.AuthorizeAsync(request, ct);
+        sw.Stop();
+
+        var code = decision.Decision.ToCode();
+        activity?.SetTag("atlas.decision", code);
+        AtlasTelemetry.Decisions.Add(1, new KeyValuePair<string, object?>("decision", code));
+        AtlasTelemetry.AuthorizeDuration.Record(
+            sw.Elapsed.TotalMilliseconds,
+            new KeyValuePair<string, object?>("decision", code));
+
         return Results.Ok(ToResponse(decision));
     }
     catch (IdempotencyConflictException)
     {
+        activity?.SetStatus(ActivityStatusCode.Error, "idempotency conflict");
         return Results.Problem(statusCode: 409, title: "idempotency conflict",
             detail: "la Idempotency-Key fue reusada con un request distinto");
     }
@@ -156,7 +201,7 @@ static AuthorizationRequest MapRequest(AuthorizeRequestDto dto, Guid tenantId, H
             Roles = dto.Actor.Roles,
             Attributes = dto.Actor.Attributes,
         },
-        Resource = new Resource
+        Resource = new Atlas.Pars.Core.Domain.Resource
         {
             Type = dto.Resource.Type,
             Id = dto.Resource.Id,

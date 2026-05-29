@@ -10,9 +10,22 @@ services:
       Atlas__Persistence: Postgres
       Atlas__Db__ConnectionString: "Host=postgres;Port=5432;Database=atlas;Username=atlas_app;Password=atlas_app_dev_pwd"
       Atlas__Db__MigratorConnectionString: "Host=postgres;Port=5432;Database=atlas;Username=atlas_owner;Password=dev-only-change-me"
+      # Observabilidad: exporta trazas y métricas a Jaeger vía OTLP.
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
     depends_on:
       postgres:
         condition: service_healthy
+      jaeger:
+        condition: service_started
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: atlas-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"  # UI de Jaeger (trazas)
+      - "4317:4317"    # OTLP gRPC
 
   postgres:
     image: postgres:16-alpine
