@@ -34,6 +34,23 @@ public sealed class SigningTests
     }
 
     [Fact]
+    public async Task Decision_jws_has_no_expiry_so_it_verifies_indefinitely()
+    {
+        using var provider = new LocalEcdsaKeyProvider();
+        var signer = new JwsDecisionSigner(provider);
+
+        var jws = await signer.SignAsync(SamplePayload(), CancellationToken.None);
+        var token = new JsonWebTokenHandler().ReadJsonWebToken(jws);
+
+        // Una decisión es un artefacto de auditoría: no debe caducar. Sin exp/iat/nbf,
+        // cualquier verificador JOSE (jose, etc.) la valida offline para siempre.
+        Assert.False(token.TryGetClaim("exp", out _));
+        Assert.False(token.TryGetClaim("iat", out _));
+        Assert.False(token.TryGetClaim("nbf", out _));
+        Assert.Equal(DateTimeOffset.UnixEpoch.ToUnixTimeSeconds(), token.GetPayloadValue<long>("decided_at"));
+    }
+
+    [Fact]
     public async Task Rejects_alg_none()
     {
         using var provider = new LocalEcdsaKeyProvider();

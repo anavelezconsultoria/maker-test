@@ -1,6 +1,7 @@
 using Atlas.Pars.Core.Domain;
 using Atlas.Pars.Core.Exceptions;
 using Atlas.Pars.Core.Ports;
+using Microsoft.Extensions.Logging;
 
 namespace Atlas.Pars.Core;
 
@@ -16,7 +17,8 @@ public sealed class AuthorizationService(
     IDecisionSigner signer,
     IDecisionRepository repository,
     IEventPublisher eventPublisher,
-    IClock clock)
+    IClock clock,
+    ILogger<AuthorizationService> logger)
 {
     public async Task<SignedDecision> AuthorizeAsync(AuthorizationRequest request, CancellationToken ct)
     {
@@ -88,9 +90,28 @@ public sealed class AuthorizationService(
             },
             ct).ConfigureAwait(false);
 
-        // Publicación a downstream: eventualmente consistente, no bloquea la respuesta.
-        await eventPublisher.PublishDecisionAsync(signed, ct).ConfigureAwait(false);
+        // Publicación a downstream: eventualmente consistente y best-effort. La decisión ya está
+        // commiteada y es auditable; un fallo aquí NO se propaga ni invalida la respuesta
+        // (ADR-0005: el límite de consistencia fuerte termina en el COMMIT; downstream es eventual).
+        await PublishBestEffortAsync(signed, ct).ConfigureAwait(false);
 
         return signed;
+    }
+
+    private async Task PublishBestEffortAsync(SignedDecision signed, CancellationToken ct)
+    {
+        try
+        {
+            await eventPublisher.PublishDecisionAsync(signed, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // No se relanza: la decisión ya es durable. En producción el dispatcher del outbox reintenta.
+            logger.LogWarning(
+                ex,
+                "downstream publish failed for decision {DecisionId} (tenant {TenantId}); decision is already durable",
+                signed.DecisionId,
+                signed.TenantId);
+        }
     }
 }

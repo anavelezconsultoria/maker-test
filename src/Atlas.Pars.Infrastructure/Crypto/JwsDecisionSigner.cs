@@ -14,7 +14,10 @@ public sealed class JwsDecisionSigner(IKeyProvider keyProvider) : IDecisionSigne
 {
     public const string TokenType = "atlas-decision+jwt";
 
-    private readonly JsonWebTokenHandler _handler = new();
+    // Una decisión es un artefacto de auditoría: atestigua "en decided_at la decisión fue X".
+    // No caduca como hecho. Suprimimos exp/iat/nbf (que JsonWebTokenHandler añade por defecto con
+    // vida de ~1h) para que cualquier verificador JOSE estándar la valide indefinidamente offline.
+    private readonly JsonWebTokenHandler _handler = new() { SetDefaultTimesOnTokenCreation = false };
 
     public Task<string> SignAsync(DecisionPayload payload, CancellationToken ct)
     {
