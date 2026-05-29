@@ -6,13 +6,16 @@ using Atlas.Pars.Infrastructure.Crypto;
 using Atlas.Pars.Infrastructure.Hashing;
 using Atlas.Pars.Infrastructure.Local;
 using Atlas.Pars.Infrastructure.Policies;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Atlas.Pars.UnitTests;
 
 public sealed class AuthorizationServiceTests
 {
-    private static AuthorizationService BuildService(IDecisionRepository? repository = null)
+    private static AuthorizationService BuildService(
+        IDecisionRepository? repository = null,
+        IEventPublisher? eventPublisher = null)
     {
         var idem = new InMemoryIdempotencyStore();
         var repo = repository ?? new InMemoryDecisionRepository(idem);
@@ -22,8 +25,9 @@ public sealed class AuthorizationServiceTests
             new StaticDemoPolicyEvaluator(),
             new JwsDecisionSigner(new LocalEcdsaKeyProvider()),
             repo,
-            new NoopEventPublisher(),
-            new FixedClock(DateTimeOffset.UnixEpoch));
+            eventPublisher ?? new NoopEventPublisher(),
+            new FixedClock(DateTimeOffset.UnixEpoch),
+            NullLogger<AuthorizationService>.Instance);
     }
 
     private static AuthorizationRequest Request(Guid tenant, string key, long amount) => new()
@@ -83,9 +87,30 @@ public sealed class AuthorizationServiceTests
             service.AuthorizeAsync(Request(Guid.NewGuid(), "k-fail", 1000), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Downstream_publish_failure_does_not_fail_the_decision()
+    {
+        // El límite de consistencia fuerte termina en el COMMIT (ADR-0005). La publicación a
+        // downstream es eventual y best-effort: si falla, la decisión ya persistida se devuelve igual.
+        var service = BuildService(eventPublisher: new ThrowingEventPublisher());
+
+        var decision = await service.AuthorizeAsync(
+            Request(Guid.NewGuid(), "k-pub-fail", 1000),
+            CancellationToken.None);
+
+        Assert.False(string.IsNullOrEmpty(decision.Jws));
+        Assert.Equal(Decision.Permit, decision.Decision);
+    }
+
     private sealed class NoopEventPublisher : IEventPublisher
     {
         public Task PublishDecisionAsync(SignedDecision decision, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class ThrowingEventPublisher : IEventPublisher
+    {
+        public Task PublishDecisionAsync(SignedDecision decision, CancellationToken ct) =>
+            throw new InvalidOperationException("downstream sink unavailable");
     }
 
     private sealed class FixedClock(DateTimeOffset now) : IClock
