@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/anavelezconsultoria/maker-test/compare/v1.0.0...v1.0.1) (2026-05-29)
+
+
+### Bug Fixes
+
+* **core:** la publicacion a downstream es best-effort y no rompe la decision ([5409c41](https://github.com/anavelezconsultoria/maker-test/commit/5409c41afbbe63a0196de95ec5d7f0bdb812ffbc))
+* **crypto:** la decision JWS no caduca para verificarse offline indefinidamente ([85c086d](https://github.com/anavelezconsultoria/maker-test/commit/85c086db1e23d34477886b2a8e906057df1853a3))
+
 ## 1.0.0 (2026-05-29)
 
 
