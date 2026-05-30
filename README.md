@@ -144,7 +144,10 @@ atlas-pars/
 │   ├── Atlas.Pars.IntegrationTests/# E2E con WebApplicationFactory (authorize, JWT, JWKS, 409)
 │   ├── Atlas.Pars.PostgresTests/   # Testcontainers: RLS, hash chain, append-only, fail-closed
 │   └── interop/                    # Verificación JWS cross-language (Node + jose)
-├── policies/                       # Políticas Rego + tests (opa test)
+├── policies/                       # Source of truth de policies
+│   ├── *.rego                      # Fuente Rego + tests (opa test)
+│   └── build/                      # Output canónico (opa build -t wasm): bundle único leído
+│                                   # por el .NET (EmbeddedResource Link) Y por la IaC (BucketDeployment)
 ├── infra/                          # AWS CDK (TypeScript)
 ├── deploy/                         # docker-compose.yml + docker-compose.full.yml (Postgres + Jaeger)
 ├── .github/workflows/              # CI/CD as code (ci.yml, release.yml)

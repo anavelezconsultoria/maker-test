@@ -54,14 +54,16 @@ export class DataStack extends cdk.Stack {
       autoDeleteObjects: !isProd,
     });
 
-    // Sube el bundle al bucket en cada deploy de DataStack. Cambio de política = subir bundle, no redeploy de app.
+    // Sube el bundle al bucket en cada deploy de DataStack. Source of truth: policies/build/
+    // (output canonico de `opa build -t wasm policies/`). El mismo path lo lee el .NET via
+    // EmbeddedResource Link como fallback dev/tests — un solo artefacto, dos caminos.
+    // Cambio de política = subir bundle, no redeploy de app.
     new s3deploy.BucketDeployment(this, 'PublishPolicyBundle', {
-      sources: [s3deploy.Source.asset(path.join(__dirname, '..', '..', 'src', 'Atlas.Pars.Infrastructure', 'Policies', 'Rego'))],
+      sources: [s3deploy.Source.asset(path.join(__dirname, '..', '..', 'policies', 'build'))],
       destinationBucket: this.policyBucket,
       destinationKeyPrefix: 'bundles',
       include: ['policy-bundle.tar.gz'],
       retainOnDelete: isProd,
-      // Renombra al objeto canónico que el runtime lee. El versionado de S3 mantiene el histórico.
       contentType: 'application/gzip',
     });
 

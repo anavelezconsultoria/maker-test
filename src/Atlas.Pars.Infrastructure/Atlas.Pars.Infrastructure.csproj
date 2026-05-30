@@ -20,10 +20,12 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Persistence\Migrations\*.sql" />
-    <!-- Bundle OPA pre-construido (opa build -t wasm). Producción: se distribuye via S3 desde la
-         IaC (DataStack/BucketDeployment, ADR-0001). Aquí queda embebido como FALLBACK para dev/tests
-         (perfil Atlas:PolicyBundle:Source=Embedded), no como camino primario de producción. -->
-    <EmbeddedResource Include="Policies\Rego\policy-bundle.tar.gz" />
+    <!-- Bundle OPA pre-construido (opa build -t wasm policies/). Source of truth: policies/build/.
+         Aquí se embebe vía Link como FALLBACK para dev/tests (perfil Atlas:PolicyBundle:Source=Embedded).
+         Producción: se distribuye via S3 desde la IaC (DataStack/BucketDeployment lee del mismo path
+         de policies/build/, ver ADR-0001). El nombre del recurso embebido se preserva con Link para
+         que el adapter EmbeddedPolicyBundleSource no necesite cambios. -->
+    <EmbeddedResource Include="..\..\policies\build\policy-bundle.tar.gz" Link="Policies\Rego\policy-bundle.tar.gz" />
   </ItemGroup>
 
   <ItemGroup>

@@ -127,9 +127,14 @@ El runtime ya implementa el seam de distribución, no solo el motor:
 - **Selección por config**: `Atlas:PolicyBundle:Source = S3 | Embedded`. La IaC del entorno
   productivo (`AppStack`, ver [ADR-0007](0007-stack-split.md)) inyecta `S3` + `BucketName` + `Key`.
   En tests no se setea nada → cae al `Embedded` por defecto.
+- **Artefacto canónico (un solo source of truth)**: `policies/build/policy-bundle.tar.gz` — output
+  reproducible de `opa build -t wasm policies/`. El proyecto .NET lo embebe vía `Link` (preserva
+  el nombre de recurso para el `EmbeddedPolicyBundleSource`); la CDK lo lee del mismo path para
+  el `BucketDeployment`. Mover el bundle a `policies/` saca la mezcla `src/.NET/Rego/` y deja la
+  semántica clara: las policies son código fuente con su propia carpeta de build, paralela a `src/`.
 - **Publicación**: `DataStack` sube el bundle al bucket via `BucketDeployment` en cada deploy del
-  stack de datos. Cambio de política = subir bundle, NO redeploy de la app — el bundle se vuelve a
-  leer en el siguiente arranque (hot-reload por polling sigue siendo BACKLOG).
+  stack de datos. Cambio de política = `opa build` + subir bundle, NO redeploy de la app — el
+  bundle se vuelve a leer en el siguiente arranque (hot-reload por polling sigue siendo BACKLOG).
 - **Versionado**: el bucket S3 está `versioned: true`; la versión activa vive en
   `bundles/policy-bundle.tar.gz`. La tabla `policy_bundle_registry` por tenant + hot-swap en memoria
   sin restart (descritos arriba como diseño completo) son los siguientes pasos del BACKLOG; el
