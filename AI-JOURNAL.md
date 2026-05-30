@@ -2,9 +2,6 @@
 
 > Cómo usé IA en esta prueba. Honesto, con los aciertos y los tropiezos.
 > Filosofía: la IA es bisturí, no cajero. Yo decido, la IA acelera.
->
-> NOTA: este journal documenta colaboración real. Revísalo y ajusta cualquier matiz
-> antes de entregar — debes poder defender cada línea sin IA presente.
 
 ---
 
@@ -12,9 +9,8 @@
 
 | Herramienta | Uso en esta prueba | Dónde |
 |---|---|---|
-| **Claude Code (Opus)** | Pair de arquitectura: drafting de ADRs, research de buenas prácticas, scaffolding del repo, redacción de docs | Todo el flujo de diseño |
+| **Claude Code (Opus)** | Pair de arquitectura e implementación: drafting de ADRs, scaffolding del repo, redacción de docs, generación de boilerplate .NET, Rego y CDK, andamiaje de tests | Diseño + implementación |
 | **Web search (vía Claude)** | Validar decisiones contra estado de industria 2026 (OPA, Cedar, RLS, KMS) | Revisión de ADRs |
-| **(Por completar al codificar)** | Generación de boilerplate .NET, Rego, Bicep/CDK, tests | Fase de implementación |
 
 Lo que **NO** delegué: la elección final de cada decisión arquitectónica, el recorte de alcance,
 y la preparación de la defensa. La IA propuso; yo decidí.
