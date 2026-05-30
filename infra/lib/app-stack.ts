@@ -53,6 +53,7 @@ export class AppStack extends cdk.Stack {
         image: ecs.ContainerImage.fromEcrRepository(this.repo, 'latest'),
         containerPort: 8080,
         logDriver: ecs.LogDrivers.awsLogs({ streamPrefix: 'atlas', logGroup: props.apiLogGroup }),
+        // Plaintext: solo config NO sensible. Cero credenciales aquí (ADR-0009).
         environment: {
           ASPNETCORE_URLS: 'http://+:8080',
           Atlas__Persistence: 'Postgres',
@@ -63,7 +64,14 @@ export class AppStack extends cdk.Stack {
           Atlas__PolicyBundle__Key: 'bundles/policy-bundle.tar.gz',
           Atlas__Signing: 'Kms',
           Atlas__Kms__SigningKeyAlias: `alias/atlas-decision-signing-${props.stage}`,
-          Atlas__DbSecretArn: props.db.secret?.secretArn ?? '',
+        },
+        // Secrets: ECS resuelve estos referrers contra AWS Secrets Manager y los inyecta como env
+        // vars al contenedor ANTES de arrancar (ADR-0009). La app los lee con el mismo nombre que
+        // en local (donde vienen de deploy/.env). Cero credenciales viajan por el repo ni por la
+        // task definition en plaintext; cdk synth muestra el bloque "Secrets:" con el ARN del
+        // secret resuelto en runtime por el agente de ECS con el task execution role.
+        secrets: {
+          Atlas__Db__AppRolePassword: ecs.Secret.fromSecretsManager(props.db.secret!, 'password'),
         },
       },
     });
