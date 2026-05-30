@@ -27,8 +27,8 @@ y la preparación de la defensa. La IA propuso; yo decidí.
 > quiero features, quiero criterio."*
 
 **Por qué así**: un senior lee la rúbrica antes de codificar. Quería que la IA priorizara por peso
-(Infra + Seguridad + Arquitectura = 53% del puntaje) y que me dijera qué recortar — "saber decir
-no a lo innecesario" es un criterio explícito de la rúbrica. La restricción de .NET 8 fue clave:
+y que me dijera qué recortar — "saber decir no a lo innecesario" es un criterio explícito de la
+rúbrica. La restricción de .NET 8 fue clave:
 domino AWS y la IA tendía a arrastrar mis defaults; la corté desde el primer output. Esto produjo
 la sección "qué NO construyo" del README, no una lista de features de relleno.
 
@@ -41,7 +41,8 @@ la sección "qué NO construyo" del README, no una lista de features de relleno.
 **Por qué así**: no quería un asistente complaciente. La IA tiene fecha de corte, así que le exigí
 contrastar mis ADRs con fuentes actuales y decirme dónde estaba desactualizada, no dónde tenía
 razón. Eso destapó la transición de gobernanza de OPA (Apple, ago 2025) que mi draft ignoraba, y
-corrigió una latencia de KMS que yo había subestimado (ver §5). El "tú propones, yo valido"
+corrigió una latencia de KMS que yo había subestimado (detalle en §5: "Un momento donde la IA
+me llevó por el camino equivocado"). El "tú propones, yo valido"
 mantiene el criterio en mí, no en la IA.
 
 ### Prompt 3 — Exigir opciones con trade-offs, no una respuesta cerrada
