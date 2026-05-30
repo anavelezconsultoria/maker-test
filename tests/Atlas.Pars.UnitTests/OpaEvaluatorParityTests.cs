@@ -28,7 +28,7 @@ public sealed class OpaEvaluatorParityTests
     [InlineData("CO", 9_000_000, 3, "CHALLENGE")]
     public async Task Opa_wasm_matches_reference_decisions(string country, long amount, long hour, string expected)
     {
-        using var opa = new OpaWasmPolicyEvaluator();
+        using var opa = new OpaWasmPolicyEvaluator(new EmbeddedPolicyBundleSource());
         var reference = new StaticDemoPolicyEvaluator();
         var request = Build(country, amount, hour);
 
@@ -42,7 +42,7 @@ public sealed class OpaEvaluatorParityTests
     [Fact]
     public async Task Opa_wasm_fails_closed_on_uncovered_action()
     {
-        using var opa = new OpaWasmPolicyEvaluator();
+        using var opa = new OpaWasmPolicyEvaluator(new EmbeddedPolicyBundleSource());
         var result = await opa.EvaluateAsync(Build("CO", 100, 14, action: "delete"), CancellationToken.None);
         Assert.Equal(Decision.Deny, result.Decision);
     }
@@ -50,7 +50,7 @@ public sealed class OpaEvaluatorParityTests
     [Fact]
     public async Task Opa_wasm_reports_policy_version()
     {
-        using var opa = new OpaWasmPolicyEvaluator();
+        using var opa = new OpaWasmPolicyEvaluator(new EmbeddedPolicyBundleSource());
         var result = await opa.EvaluateAsync(Build("CO", 1000, 14), CancellationToken.None);
         Assert.StartsWith("opa-", result.PolicyVersion);
     }

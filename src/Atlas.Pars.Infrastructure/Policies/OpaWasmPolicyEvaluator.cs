@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using Atlas.Pars.Core.Domain;
 using Atlas.Pars.Core.Ports;
@@ -7,22 +6,24 @@ using OpaDotNet.Wasm;
 namespace Atlas.Pars.Infrastructure.Policies;
 
 /// <summary>
-/// Motor de políticas OPA: evalúa el bundle WASM (compilado del Rego, ADR-0001) embebido en el
-/// ensamblado. Producción: el bundle lo construye el CI y se sirve desde S3; aquí va embebido para
-/// que el PoC corra sin paso de compilación en runtime. Fail-closed: cualquier error -> DENY.
+/// Motor de políticas OPA: evalúa el bundle WASM (compilado del Rego, ADR-0001) cargado vía
+/// <see cref="IPolicyBundleSource"/>. El origen del bundle es pluggable (S3 en prod, embedded en
+/// dev/tests), así que un cambio de política NO requiere redeploy de la app. Fail-closed: cualquier
+/// error en la evaluación → DENY.
 /// </summary>
 public sealed class OpaWasmPolicyEvaluator : IPolicyEvaluator, IDisposable
 {
-    private const string BundleResource =
-        "Atlas.Pars.Infrastructure.Policies.Rego.policy-bundle.tar.gz";
     private const string DecisionEntrypoint = "atlas/authz/decision";
     private const string ReasonsEntrypoint = "atlas/authz/reasons";
 
     private readonly byte[] _bundle;
 
-    public OpaWasmPolicyEvaluator()
+    public OpaWasmPolicyEvaluator(IPolicyBundleSource source)
     {
-        _bundle = ReadEmbeddedBundle();
+        ArgumentNullException.ThrowIfNull(source);
+        // El bundle se carga una sola vez al construir (el evaluator se registra como Singleton).
+        // En producción esto pasa al startup; el hot-reload futuro reemplazará al singleton (BACKLOG).
+        _bundle = source.GetBundleAsync(CancellationToken.None).GetAwaiter().GetResult();
         PolicyVersion = "opa-" + Convert.ToHexString(SHA256.HashData(_bundle))[..16].ToLowerInvariant();
     }
 
@@ -95,16 +96,6 @@ public sealed class OpaWasmPolicyEvaluator : IPolicyEvaluator, IDisposable
         {
             return [];
         }
-    }
-
-    private static byte[] ReadEmbeddedBundle()
-    {
-        var assembly = Assembly.GetExecutingAssembly();
-        using var stream = assembly.GetManifestResourceStream(BundleResource)
-            ?? throw new InvalidOperationException($"No se encontró el bundle embebido: {BundleResource}");
-        using var ms = new MemoryStream();
-        stream.CopyTo(ms);
-        return ms.ToArray();
     }
 
     public void Dispose()
