@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Atlas.Pars.Demo</RootNamespace>
+    <AssemblyName>atlas-demo</AssemblyName>
+    <!-- Demo standalone: no se incluye en Atlas.Pars.sln para no acoplarlo al pipeline.
+         Asume que ./up.ps1 -Full o `make up-full` ya levanto el compose. Cross-platform: corre
+         en Windows, macOS y Linux con cualquier .NET 8 SDK. -->
+  </PropertyGroup>
+
+</Project>
