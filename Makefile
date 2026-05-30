@@ -7,9 +7,11 @@ COMPOSE_FULL := -f deploy/docker-compose.yml -f deploy/docker-compose.full.yml
 up:
 	./up.sh
 
-## up-full: levanta con Postgres real (RLS)
+## up-full: levanta con Postgres real (RLS). Secrets vienen de deploy/.env (ADR-0009).
 up-full:
-	docker compose $(COMPOSE_FULL) up --build -d
+	@test -f deploy/.env || (cp deploy/.env.example deploy/.env && \
+		echo "deploy/.env creado desde .env.example (valores de dev). Cambialos antes de exponerlo.")
+	docker compose $(COMPOSE_FULL) --env-file deploy/.env up --build -d
 
 ## down: detiene y limpia (InMemory)
 down:
