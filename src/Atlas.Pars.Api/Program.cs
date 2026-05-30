@@ -8,6 +8,7 @@ using Atlas.Pars.Core;
 using Atlas.Pars.Core.Domain;
 using Atlas.Pars.Core.Exceptions;
 using Atlas.Pars.Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Atlas.Pars.Infrastructure.Crypto;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -25,9 +26,16 @@ builder.Logging.AddJsonConsole();
 builder.Services.AddAtlasPars(builder.Configuration);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services
-    .AddHealthChecks()
-    .AddCheck<SigningReadinessCheck>("signing", tags: ["ready"]);
+// Health checks no triviales (RUNBOOK §0): kms-sign ejercita la firma, policy-cache valida que el
+// bundle activo esté cargado, y postgres prueba el data source cuando ese perfil está activo.
+var healthChecks = builder.Services.AddHealthChecks()
+    .AddCheck<SigningReadinessCheck>("kms-sign", tags: ["ready"])
+    .AddCheck<PolicyEvaluatorHealthCheck>("policy-cache", tags: ["ready"]);
+
+if (string.Equals(builder.Configuration["Atlas:Persistence"], "Postgres", StringComparison.OrdinalIgnoreCase))
+{
+    healthChecks.AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
+}
 
 // Observabilidad: OpenTelemetry (trazas + métricas). El exportador OTLP se activa solo si hay
 // endpoint configurado (OTEL_EXPORTER_OTLP_ENDPOINT), para no generar ruido de conexión en local.
@@ -194,7 +202,10 @@ app.MapGet("/.well-known/jwks.json", (IKeyProvider keyProvider) =>
     return Results.Ok(new { keys });
 });
 
-app.MapHealthChecks("/healthz");
+app.MapHealthChecks("/healthz", new HealthCheckOptions
+{
+    ResponseWriter = HealthCheckJsonResponseWriter.WriteAsync,
+});
 
 // Endpoint de desarrollo para emitir tokens de prueba. Solo se mapea si Atlas:Auth:DevMode = true.
 if (app.Configuration.GetValue<bool>("Atlas:Auth:DevMode"))

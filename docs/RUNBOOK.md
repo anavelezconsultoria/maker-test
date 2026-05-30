@@ -11,16 +11,19 @@ que NO escribió el código pueda actuar.
 ## 0. Diagnóstico rápido (health)
 
 ```bash
-# Health check no trivial: valida DB, KMS y cache de políticas, no solo "200 OK"
+# Health check no trivial: ejercita firma + evaluador + DB, no solo "200 OK"
 curl -fsS https://<host>/healthz | jq
 
-# Respuesta saludable:
-# { "status":"Healthy",
-#   "checks":[
-#     {"name":"postgres","status":"Healthy"},
-#     {"name":"kms-sign","status":"Healthy"},
-#     {"name":"policy-cache","status":"Healthy","activeVersions":{"tenant-x":"sha256:..."}}
+# Respuesta saludable (shape real):
+# { "status": "Healthy",
+#   "totalDurationMs": 12,
+#   "checks": [
+#     {"name":"kms-sign","status":"Healthy","durationMs":4,"description":"firma operativa"},
+#     {"name":"policy-cache","status":"Healthy","durationMs":1,"description":"evaluador con bundle cargado","activeVersion":"opa-<sha16>"},
+#     {"name":"postgres","status":"Healthy","durationMs":3,"description":"postgres responde"}
 #   ] }
+# Nota: cada check ejercita su dependencia (Sign probe, Evaluate probe, SELECT 1). El check de
+# postgres solo se registra cuando Atlas:Persistence=Postgres.
 ```
 
 Si `kms-sign` está `Unhealthy` → ver §3. Si `policy-cache` está `Unhealthy` → ver §4.
