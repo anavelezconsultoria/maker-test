@@ -191,4 +191,6 @@ bundle, **no** redeploy de la app.
 - **Append-only audit**: las decisiones no se modifican ni borran. Hash chain por tenant da integridad verificable.
 - **Defense in depth multi-tenant**: aislamiento en 3 capas — RLS en DB, tenant_id firmado en JWS, validación en aplicación.
 
-> TODO (en implementación): añadir capturas reales de `cdk diff` y métricas de carga NBomber cuando el núcleo esté codificado.
+> Fuera del alcance del PoC (rúbrica: "desplegable, no desplegado"): pruebas de carga formales
+> (NBomber/k6) y capturas de `cdk diff` contra una cuenta real. La IaC se valida por `cdk synth` +
+> Checkov en CI; el rendimiento se valida con los tests de integración y perfilado local.

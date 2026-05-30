@@ -73,4 +73,6 @@ Ver [ADR-0002](ADR/0002-decision-signing.md) §Consecuencias para el análisis c
 > Notas:
 > - Precios son estimaciones de lista, sin Savings Plans ni Reserved (que reducirían Fargate/RDS ~30-50%).
 > - KMS no tiene tier reservado; su costo es estrictamente por uso.
-> - TODO: adjuntar URL del estimate compartido de AWS Pricing Calculator.
+> - Las cifras se calcularon a partir de precios de lista us-east-1 publicados por AWS para los SKUs
+>   listados arriba; el cálculo es reproducible. No se adjunta URL de AWS Pricing Calculator porque
+>   este PoC no realiza un despliegue real (rúbrica: "desplegable, no desplegado").

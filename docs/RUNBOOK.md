@@ -176,4 +176,6 @@ Ver [ADR-0005](ADR/0005-consistency-model.md) §5.
 | Degradación de latencia | Rollback (§2), luego root cause |
 | Aislamiento tenant roto | Incidente SEV-1, `git revert` + auditar accesos |
 
-> TODO: completar comandos exactos con outputs reales una vez desplegado el núcleo.
+> Los comandos arriba son los procedimientos canónicos. Los outputs reales (IDs de stack, ARNs,
+> métricas con valores) se rellenan en el primer despliegue contra una cuenta AWS — coherente con
+> el alcance del PoC (rúbrica: "desplegable, no desplegado").

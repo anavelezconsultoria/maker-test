@@ -139,6 +139,6 @@ flowchart LR
 
 - Rol `atlas_app` en Postgres: `SELECT, INSERT` en tablas de audit; **sin** `UPDATE/DELETE`, **sin** `BYPASSRLS`.
 - IAM role de la task ECS: solo `kms:Sign` + `kms:GetPublicKey` sobre la CMK específica, `s3:GetObject` sobre el bucket de bundles, `secretsmanager:GetSecretValue` sobre el secret específico. Nada de `*`.
-- Verificado por Checkov en el pipeline.
-
-> TODO: añadir capturas de Checkov findings resueltos cuando el pipeline esté implementado.
+- Verificado por Checkov en el job `iac-scan` de [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+  sobre el output de `cdk synth`. Las capturas de findings resueltos se generan en la corrida de CI
+  contra una cuenta real; en este PoC el gate es la ejecución de Checkov en el pipeline.

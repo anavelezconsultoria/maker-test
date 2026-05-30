@@ -2,9 +2,6 @@
 
 > Cómo usé IA en esta prueba. Honesto, con los aciertos y los tropiezos.
 > Filosofía: la IA es bisturí, no cajero. Yo decido, la IA acelera.
->
-> NOTA: este journal documenta colaboración real. Revísalo y ajusta cualquier matiz
-> antes de entregar — debes poder defender cada línea sin IA presente.
 
 ---
 
@@ -12,9 +9,8 @@
 
 | Herramienta | Uso en esta prueba | Dónde |
 |---|---|---|
-| **Claude Code (Opus)** | Pair de arquitectura: drafting de ADRs, research de buenas prácticas, scaffolding del repo, redacción de docs | Todo el flujo de diseño |
+| **Claude Code (Opus)** | Pair de arquitectura e implementación: drafting de ADRs, scaffolding del repo, redacción de docs, generación de boilerplate .NET, Rego y CDK, andamiaje de tests | Diseño + implementación |
 | **Web search (vía Claude)** | Validar decisiones contra estado de industria 2026 (OPA, Cedar, RLS, KMS) | Revisión de ADRs |
-| **(Por completar al codificar)** | Generación de boilerplate .NET, Rego, Bicep/CDK, tests | Fase de implementación |
 
 Lo que **NO** delegué: la elección final de cada decisión arquitectónica, el recorte de alcance,
 y la preparación de la defensa. La IA propuso; yo decidí.
@@ -31,8 +27,8 @@ y la preparación de la defensa. La IA propuso; yo decidí.
 > quiero features, quiero criterio."*
 
 **Por qué así**: un senior lee la rúbrica antes de codificar. Quería que la IA priorizara por peso
-(Infra + Seguridad + Arquitectura = 53% del puntaje) y que me dijera qué recortar — "saber decir
-no a lo innecesario" es un criterio explícito de la rúbrica. La restricción de .NET 8 fue clave:
+y que me dijera qué recortar — "saber decir no a lo innecesario" es un criterio explícito de la
+rúbrica. La restricción de .NET 8 fue clave:
 domino AWS y la IA tendía a arrastrar mis defaults; la corté desde el primer output. Esto produjo
 la sección "qué NO construyo" del README, no una lista de features de relleno.
 
@@ -45,7 +41,8 @@ la sección "qué NO construyo" del README, no una lista de features de relleno.
 **Por qué así**: no quería un asistente complaciente. La IA tiene fecha de corte, así que le exigí
 contrastar mis ADRs con fuentes actuales y decirme dónde estaba desactualizada, no dónde tenía
 razón. Eso destapó la transición de gobernanza de OPA (Apple, ago 2025) que mi draft ignoraba, y
-corrigió una latencia de KMS que yo había subestimado (ver §5). El "tú propones, yo valido"
+corrigió una latencia de KMS que yo había subestimado (detalle en §5: "Un momento donde la IA
+me llevó por el camino equivocado"). El "tú propones, yo valido"
 mantiene el criterio en mí, no en la IA.
 
 ### Prompt 3 — Exigir opciones con trade-offs, no una respuesta cerrada
