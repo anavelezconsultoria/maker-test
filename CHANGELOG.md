@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/anavelezconsultoria/maker-test/compare/v1.0.1...v1.1.0) (2026-05-30)
+
+
+### Features
+
+* **healthz:** JSON enriquecido con kms-sign / policy-cache / postgres ([9ea8f01](https://github.com/anavelezconsultoria/maker-test/commit/9ea8f01de04ce7dc7e1189935ef65fa739df25a3))
+* **infra:** AppStack inyecta el password de DB via ecs.Secret.fromSe… ([ed675ca](https://github.com/anavelezconsultoria/maker-test/commit/ed675caddbab0420049e59c46313a54546b9bb29))
+* **infra:** AppStack inyecta el password de DB via ecs.Secret.fromSecretsManager ([a06e93b](https://github.com/anavelezconsultoria/maker-test/commit/a06e93bd78d73f1ba5a3957bb0883d19302c0e79))
+* **infra:** split monolitico en 4 stacks por lifecycle (Network/Data/Observability/App) ([8e02e45](https://github.com/anavelezconsultoria/maker-test/commit/8e02e45e0c57dbf2567282b1e9a057f83a2a86ce))
+* **observability:** cerrar 3 pilares (logs JSON, metricas Prom, /healthz) ([ebf9956](https://github.com/anavelezconsultoria/maker-test/commit/ebf99562bfa841087cb54ed4df1ce80be58f67c5))
+* **policies:** wire del bundle al runtime desde S3 con fallback embedded ([aeb4ede](https://github.com/anavelezconsultoria/maker-test/commit/aeb4ede7ec2dbd8d8ff6a33474b2d8e1dd1544c5))
+* **secrets:** cero credenciales en el repo, mismo contrato dev/prod ([a2006f5](https://github.com/anavelezconsultoria/maker-test/commit/a2006f54ebbbb376d066d73edd0a6efe1073c809))
+
 ## [1.0.1](https://github.com/anavelezconsultoria/maker-test/compare/v1.0.0...v1.0.1) (2026-05-29)
 
 
