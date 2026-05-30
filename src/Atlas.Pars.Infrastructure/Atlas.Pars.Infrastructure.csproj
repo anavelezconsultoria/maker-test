@@ -15,12 +15,14 @@
     <PackageReference Include="Dapper" Version="2.1.35" />
     <PackageReference Include="dbup-postgresql" Version="5.0.40" />
     <PackageReference Include="OpaDotNet.Wasm" Version="3.1.0" />
+    <PackageReference Include="AWSSDK.S3" Version="3.7.413" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Persistence\Migrations\*.sql" />
-    <!-- Bundle OPA pre-construido (opa build -t wasm). Producción: lo construye el CI y va a S3
-         (ADR-0001); aquí va embebido para que el PoC corra sin paso de compilación en runtime. -->
+    <!-- Bundle OPA pre-construido (opa build -t wasm). Producción: se distribuye via S3 desde la
+         IaC (DataStack/BucketDeployment, ADR-0001). Aquí queda embebido como FALLBACK para dev/tests
+         (perfil Atlas:PolicyBundle:Source=Embedded), no como camino primario de producción. -->
     <EmbeddedResource Include="Policies\Rego\policy-bundle.tar.gz" />
   </ItemGroup>
 

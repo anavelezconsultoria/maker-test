@@ -115,3 +115,22 @@ Bandera roja explícita en la rúbrica ("no reinventes ruedas, salvo que justifi
 - [Cedar language](https://www.cedarpolicy.com/) — alternativa descartada para PoC, candidata futura
 - [OPA vs Cedar vs Zanzibar — Oso Hub 2025](https://www.osohq.com/learn/opa-vs-cedar-vs-zanzibar) — análisis comparativo
 - Enunciado de la prueba, Sección 9: "¿Puedo usar Floci, OPA, Dapr, Aspire, etc.? Sí."
+
+## Estado de implementación (PoC)
+
+El runtime ya implementa el seam de distribución, no solo el motor:
+
+- **Puerto**: `IPolicyBundleSource` (en `Atlas.Pars.Infrastructure.Policies`) separa el origen del bundle
+  del evaluador. `OpaWasmPolicyEvaluator` consume ese puerto, no conoce S3 ni assemblies.
+- **Adaptadores**: `S3PolicyBundleSource` (camino de producción, AWSSDK.S3) y
+  `EmbeddedPolicyBundleSource` (fallback para dev/tests, lee `EmbeddedResource` del ensamblado).
+- **Selección por config**: `Atlas:PolicyBundle:Source = S3 | Embedded`. La IaC del entorno
+  productivo (`AppStack`, ver [ADR-0007](0007-stack-split.md)) inyecta `S3` + `BucketName` + `Key`.
+  En tests no se setea nada → cae al `Embedded` por defecto.
+- **Publicación**: `DataStack` sube el bundle al bucket via `BucketDeployment` en cada deploy del
+  stack de datos. Cambio de política = subir bundle, NO redeploy de la app — el bundle se vuelve a
+  leer en el siguiente arranque (hot-reload por polling sigue siendo BACKLOG).
+- **Versionado**: el bucket S3 está `versioned: true`; la versión activa vive en
+  `bundles/policy-bundle.tar.gz`. La tabla `policy_bundle_registry` por tenant + hot-swap en memoria
+  sin restart (descritos arriba como diseño completo) son los siguientes pasos del BACKLOG; el
+  núcleo PoC asume "un bundle global por entorno" como simplificación honesta de scope.

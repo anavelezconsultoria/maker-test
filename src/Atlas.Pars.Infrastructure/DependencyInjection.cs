@@ -6,6 +6,7 @@ using Atlas.Pars.Infrastructure.Local;
 using Atlas.Pars.Infrastructure.Persistence;
 using Atlas.Pars.Infrastructure.Policies;
 using Atlas.Pars.Infrastructure.Time;
+using Amazon.S3;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -61,11 +62,40 @@ public static class DependencyInjection
 
         if (string.Equals(engine, "Opa", StringComparison.OrdinalIgnoreCase))
         {
+            AddPolicyBundleSource(services, config);
             services.AddSingleton<IPolicyEvaluator, OpaWasmPolicyEvaluator>();
             return;
         }
 
         throw new NotSupportedException($"Motor de políticas no soportado: {engine}. Use 'Static' u 'Opa'.");
+    }
+
+    private static void AddPolicyBundleSource(IServiceCollection services, IConfiguration config)
+    {
+        // Por defecto Embedded (dev/tests corren sin S3). En producción la IaC pone
+        // Atlas:PolicyBundle:Source=S3 + BucketName + Key (ADR-0001).
+        var source = config["Atlas:PolicyBundle:Source"] ?? "Embedded";
+
+        if (string.Equals(source, "Embedded", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IPolicyBundleSource, EmbeddedPolicyBundleSource>();
+            return;
+        }
+
+        if (string.Equals(source, "S3", StringComparison.OrdinalIgnoreCase))
+        {
+            var bucket = config["Atlas:PolicyBundle:BucketName"]
+                ?? throw new InvalidOperationException("Falta Atlas:PolicyBundle:BucketName para el perfil S3.");
+            var key = config["Atlas:PolicyBundle:Key"]
+                ?? throw new InvalidOperationException("Falta Atlas:PolicyBundle:Key para el perfil S3.");
+
+            services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client());
+            services.AddSingleton<IPolicyBundleSource>(sp =>
+                new S3PolicyBundleSource(sp.GetRequiredService<IAmazonS3>(), bucket, key));
+            return;
+        }
+
+        throw new NotSupportedException($"Perfil de bundle de políticas no soportado: {source}. Use 'Embedded' o 'S3'.");
     }
 
     private static void AddPersistence(IServiceCollection services, IConfiguration config)
