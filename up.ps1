@@ -15,6 +15,17 @@ $composeArgs = @("-f", "deploy/docker-compose.yml")
 if ($Full) {
     $composeArgs += @("-f", "deploy/docker-compose.full.yml")
     Write-Host "Perfil: Postgres (RLS real)" -ForegroundColor Cyan
+
+    # Secrets para el compose: viven en deploy/.env (gitignored, ADR-0009). Si no existe lo creamos
+    # desde el template. En prod este archivo NO se usa; la IaC inyecta los mismos env vars desde
+    # AWS Secrets Manager. NUNCA se commitean credenciales al repo.
+    $envFile = Join-Path $PSScriptRoot "deploy/.env"
+    $envExample = Join-Path $PSScriptRoot "deploy/.env.example"
+    if (-not (Test-Path $envFile)) {
+        Copy-Item $envExample $envFile
+        Write-Host "deploy/.env creado desde .env.example (valores de dev). Cambialos antes de exponerlo." -ForegroundColor Yellow
+    }
+    $composeArgs += @("--env-file", "deploy/.env")
 } else {
     Write-Host "Perfil: InMemory (usa -Full para Postgres)" -ForegroundColor Cyan
 }

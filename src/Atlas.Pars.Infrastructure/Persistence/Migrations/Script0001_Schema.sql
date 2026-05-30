@@ -5,7 +5,7 @@
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'atlas_app') THEN
-    CREATE ROLE atlas_app LOGIN PASSWORD 'atlas_app_dev_pwd'
+    CREATE ROLE atlas_app LOGIN PASSWORD '$AtlasAppPassword$'
       NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
   END IF;
 END$$;

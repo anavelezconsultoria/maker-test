@@ -29,14 +29,18 @@ public sealed class PostgresPersistenceTests : IAsyncLifetime
     {
         await _pg.StartAsync();
 
+        // Password ephemeral del rol atlas_app — vive solo para este Testcontainer y muere con él.
+        // No es un secreto del repo (el container es destruido al final del test).
+        var atlasAppPassword = $"test-{Guid.NewGuid():N}";
+
         // El migrador corre como owner (superuser del contenedor) y crea el rol atlas_app + RLS.
-        DatabaseMigrator.Migrate(_pg.GetConnectionString());
+        DatabaseMigrator.Migrate(_pg.GetConnectionString(), atlasAppPassword);
 
         // La app se conecta como atlas_app (NOSUPERUSER, NOBYPASSRLS) -> RLS se aplica.
         var appCs = new NpgsqlConnectionStringBuilder(_pg.GetConnectionString())
         {
             Username = "atlas_app",
-            Password = "atlas_app_dev_pwd",
+            Password = atlasAppPassword,
         }.ConnectionString;
 
         _appDataSource = NpgsqlDataSource.Create(appCs);

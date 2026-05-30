@@ -15,6 +15,10 @@
 # o en Linux/Mac
 make up             # make up-full para Postgres + Jaeger
 
+# Secrets: el perfil Full lee de deploy/.env (gitignored). El comando lo crea desde
+# deploy/.env.example si no existe. En prod la IaC inyecta los mismos env vars desde
+# AWS Secrets Manager (ADR-0009). Ningún secreto vive en el repo.
+
 # Opción dev (DevMode): el tenant va por header X-Tenant-Id
 curl -X POST http://localhost:8080/authorize \
   -H "Content-Type: application/json" \

@@ -11,19 +11,34 @@ que NO escribió el código pueda actuar.
 ## 0. Diagnóstico rápido (health)
 
 ```bash
-# Health check no trivial: valida DB, KMS y cache de políticas, no solo "200 OK"
+# Health check no trivial: ejercita firma + evaluador + DB, no solo "200 OK"
 curl -fsS https://<host>/healthz | jq
 
-# Respuesta saludable:
-# { "status":"Healthy",
-#   "checks":[
-#     {"name":"postgres","status":"Healthy"},
-#     {"name":"kms-sign","status":"Healthy"},
-#     {"name":"policy-cache","status":"Healthy","activeVersions":{"tenant-x":"sha256:..."}}
+# Respuesta saludable (shape real):
+# { "status": "Healthy",
+#   "totalDurationMs": 12,
+#   "checks": [
+#     {"name":"kms-sign","status":"Healthy","durationMs":4,"description":"firma operativa"},
+#     {"name":"policy-cache","status":"Healthy","durationMs":1,"description":"evaluador con bundle cargado","activeVersion":"opa-<sha16>"},
+#     {"name":"postgres","status":"Healthy","durationMs":3,"description":"postgres responde"}
 #   ] }
+# Nota: cada check ejercita su dependencia (Sign probe, Evaluate probe, SELECT 1). El check de
+# postgres solo se registra cuando Atlas:Persistence=Postgres.
 ```
 
 Si `kms-sign` está `Unhealthy` → ver §3. Si `policy-cache` está `Unhealthy` → ver §4.
+
+```bash
+# Métricas (scrape Prometheus). Cada decision incrementa el contador; latencia en histograma.
+curl -fsS https://<host>/metrics | grep "^atlas_"
+
+# Reconstruir el camino de una decisión por correlation_id en los logs:
+#   (en local: docker logs atlas-api; en prod: CloudWatch Logs Insights)
+docker logs atlas-api 2>&1 | jq -c 'select(.Scopes[]?.correlation_id == "<correlation_id>")'
+```
+
+Los 3 pilares (trazas en Jaeger, métricas en `/metrics`, logs JSON a stdout) se reconcilian por
+`trace_id` / `correlation_id`. Ver [ADR-0008](ADR/0008-observability.md) para los trade-offs.
 
 ---
 
@@ -117,6 +132,7 @@ node tests/interop/verify.js --jws "<jws>" --jwks https://<host>/.well-known/jwk
 ```
 
 **Árbol de decisión**:
+
 - ¿El `evaluation_trace` muestra qué regla causó el DENY? → es comportamiento esperado de la política; educar a la squad o ajustar política.
 - ¿La firma NO valida? → **incidente de seguridad**, escalar. La decisión no salió de Atlas.
 - ¿La `policy_version` no es la que la squad esperaba? → hot-reload desfasado o bundle equivocado publicado.
@@ -170,7 +186,7 @@ Ver [ADR-0005](ADR/0005-consistency-model.md) §5.
 ## Contactos y escalación
 
 | Situación | Acción |
-|---|---|
+| --- | --- |
 | Firma no valida en una decisión | Incidente SEV-2, escalar a seguridad |
 | Fuga sospechada de clave | Incidente SEV-1, rotar inmediato (§1, modo compromiso) |
 | Degradación de latencia | Rollback (§2), luego root cause |

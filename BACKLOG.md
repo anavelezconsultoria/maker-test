@@ -71,6 +71,8 @@ Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte 
 4. **Data residency** para tenants regulados (UE) — requiere schema/DB-per-tenant para esos casos.
 5. **SDK de verificación** empaquetado para consumidores (hoy documentado, no empaquetado).
 6. **pKYC / monitoreo continuo** de patrones de decisión anómalos por tenant.
+7. **Auth: HS256 dev → OIDC IdP en prod**. Hoy el `JwtBearer` está cableado HS256 con un fallback de dev claramente marcado. El startup tiene un guard que rechaza el fallback en modo no-dev (defense in depth, ADR-0008), pero el camino productivo correcto es OIDC contra un IdP corporativo (Cognito JWKS, RS256/ES256) — symmetric keys en prod = key leak ≡ token forgery. Cambio localizado: `AddJwtBearer(options => options.Authority = ..., options.Audience = ...)` + retirar el path HS256. Estimación 2h.
+8. **JWKS multi-key para rotación con grace**. El RUNBOOK §1 documenta rotación con 90 días de gracia, pero `LocalEcdsaKeyProvider` retorna 1 sola key. El puerto `IKeyProvider.GetVerificationKeys()` ya devuelve `IReadOnlyList` (preparado); un `KmsKeyProvider` futuro retorna `[activeKey, gracePeriodKey]`. Sin esto, una rotación invalida las decisiones históricas firmadas con la key anterior. Estimación 1.5h.
 
 ---
 

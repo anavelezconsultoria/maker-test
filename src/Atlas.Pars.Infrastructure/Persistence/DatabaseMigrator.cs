@@ -9,15 +9,20 @@ namespace Atlas.Pars.Infrastructure.Persistence;
 /// </summary>
 public static class DatabaseMigrator
 {
-    public static DatabaseUpgradeResult Migrate(string ownerConnectionString)
+    public static DatabaseUpgradeResult Migrate(string ownerConnectionString, string atlasAppPassword)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerConnectionString);
+        ArgumentException.ThrowIfNullOrWhiteSpace(atlasAppPassword);
 
+        // El password del rol de aplicación se inyecta vía variable de DbUp ($AtlasAppPassword$).
+        // Nunca vive hardcoded en el .sql (ver ADR-0009): viene del .env en local, de Secrets
+        // Manager en prod, y de una constante ephemeral en los Testcontainers.
         var upgrader = DeployChanges.To
             .PostgresqlDatabase(ownerConnectionString)
             .WithScriptsEmbeddedInAssembly(
                 typeof(DatabaseMigrator).Assembly,
                 name => name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+            .WithVariable("AtlasAppPassword", atlasAppPassword)
             .WithTransactionPerScript()
             .LogToConsole()
             .Build();

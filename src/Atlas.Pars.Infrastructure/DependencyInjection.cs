@@ -139,6 +139,11 @@ public static class DependencyInjection
         var ownerConnection = config["Atlas:Db:MigratorConnectionString"]
             ?? throw new InvalidOperationException("Falta Atlas:Db:MigratorConnectionString para migrar.");
 
-        DatabaseMigrator.Migrate(ownerConnection);
+        // El password del rol atlas_app es un secreto: viene de Secrets Manager en prod, .env en
+        // local, una constante ephemeral en los Testcontainers. NUNCA hardcoded en el .sql (ADR-0009).
+        var atlasAppPassword = config["Atlas:Db:AppRolePassword"]
+            ?? throw new InvalidOperationException("Falta Atlas:Db:AppRolePassword para crear el rol atlas_app.");
+
+        DatabaseMigrator.Migrate(ownerConnection, atlasAppPassword);
     }
 }

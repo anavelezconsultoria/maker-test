@@ -8,6 +8,7 @@ using Atlas.Pars.Core;
 using Atlas.Pars.Core.Domain;
 using Atlas.Pars.Core.Exceptions;
 using Atlas.Pars.Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Atlas.Pars.Infrastructure.Crypto;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -25,9 +26,16 @@ builder.Logging.AddJsonConsole();
 builder.Services.AddAtlasPars(builder.Configuration);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services
-    .AddHealthChecks()
-    .AddCheck<SigningReadinessCheck>("signing", tags: ["ready"]);
+// Health checks no triviales (RUNBOOK §0): kms-sign ejercita la firma, policy-cache valida que el
+// bundle activo esté cargado, y postgres prueba el data source cuando ese perfil está activo.
+var healthChecks = builder.Services.AddHealthChecks()
+    .AddCheck<SigningReadinessCheck>("kms-sign", tags: ["ready"])
+    .AddCheck<PolicyEvaluatorHealthCheck>("policy-cache", tags: ["ready"]);
+
+if (string.Equals(builder.Configuration["Atlas:Persistence"], "Postgres", StringComparison.OrdinalIgnoreCase))
+{
+    healthChecks.AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
+}
 
 // Observabilidad: OpenTelemetry (trazas + métricas). El exportador OTLP se activa solo si hay
 // endpoint configurado (OTEL_EXPORTER_OTLP_ENDPOINT), para no generar ruido de conexión en local.
@@ -48,18 +56,46 @@ builder.Services.AddOpenTelemetry()
     {
         m.AddMeter(AtlasTelemetry.ServiceName)
             .AddAspNetCoreInstrumentation()
-            .AddRuntimeInstrumentation();
+            .AddRuntimeInstrumentation()
+            // Scrape pull-based (ADR-0008): expone /metrics en formato Prometheus, siempre disponible
+            // sin acoplarse a un colector. El OTLP push queda como camino opcional para una collector real.
+            .AddPrometheusExporter();
         if (!string.IsNullOrWhiteSpace(otlpEndpoint))
         {
             m.AddOtlpExporter();
         }
     });
 
+// Logs estructurados como JSON a stdout (ADR-0008). Docker captura stdout; en producción la
+// agregación es responsabilidad del entorno (CloudWatch Logs / Loki), no de la app. IncludeScopes
+// hace que el correlation_id y demás contexto aparezcan en cada línea de log de la request.
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(o =>
+{
+    o.IncludeScopes = true;
+    o.UseUtcTimestamp = true;
+    o.JsonWriterOptions = new System.Text.Json.JsonWriterOptions { Indented = false };
+});
+
 // Autenticación JWT. El tenant_id se deriva del token validado (THREAT-MODEL T1). En dev se admite
 // una clave simétrica (HS256) y un endpoint /token para emitir tokens de prueba; en producción se
 // apunta a un IdP (OIDC authority + claves asimétricas) — solo cambia la configuración del esquema.
 var auth = builder.Configuration.GetSection("Atlas:Auth");
-var devSigningKey = auth["DevSigningKey"] ?? "atlas-dev-only-signing-key-change-me-in-prod-0001";
+// Fallback bien marcado como dev-only. Si esta string sobrevive a producción, el HS256 queda con
+// una key pública → cualquiera con el código del repo puede forjar tokens. El guard de startup
+// abajo refuerza esto: en modo NO-dev, rechazamos el fallback (defense in depth).
+const string DevSigningKeyFallback = "atlas-dev-only-signing-key-change-me-in-prod-0001";
+var devSigningKey = auth["DevSigningKey"] ?? DevSigningKeyFallback;
+var devMode = builder.Configuration.GetValue<bool>("Atlas:Auth:DevMode");
+
+if (!devMode && string.Equals(devSigningKey, DevSigningKeyFallback, StringComparison.Ordinal))
+{
+    throw new InvalidOperationException(
+        "Atlas:Auth:DevSigningKey no puede ser el fallback de dev en modo producción. " +
+        "Configurar una clave fuerte desde Secrets Manager o cambiar a OIDC authority " +
+        "(ver THREAT-MODEL T1 y BACKLOG: 'auth path: HS256 -> OIDC IdP').");
+}
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -82,6 +118,25 @@ var app = builder.Build();
 
 // Migraciones al startup (solo perfil Postgres). Falla cerrado: si no migra, no arranca.
 Atlas.Pars.Infrastructure.DependencyInjection.MigrateIfPostgres(app.Configuration);
+
+// Correlación de logs: cada request entra con un correlation_id (header X-Correlation-Id si viene,
+// si no se genera) que se propaga vía logger scope a cada línea del request. Permite reconstruir
+// el camino completo de una decisión sospechosa en los logs (RUNBOOK §3).
+app.Use(async (ctx, next) =>
+{
+    var correlationId = ctx.Request.Headers.TryGetValue("X-Correlation-Id", out var hdr) && !string.IsNullOrWhiteSpace(hdr)
+        ? hdr.ToString()
+        : Guid.NewGuid().ToString();
+
+    ctx.Items["correlation_id"] = correlationId;
+    ctx.Response.Headers["X-Correlation-Id"] = correlationId;
+
+    var logger = ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Atlas.Pars.Request");
+    using (logger.BeginScope(new Dictionary<string, object> { ["correlation_id"] = correlationId }))
+    {
+        await next();
+    }
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -194,7 +249,14 @@ app.MapGet("/.well-known/jwks.json", (IKeyProvider keyProvider) =>
     return Results.Ok(new { keys });
 });
 
-app.MapHealthChecks("/healthz");
+app.MapHealthChecks("/healthz", new HealthCheckOptions
+{
+    ResponseWriter = HealthCheckJsonResponseWriter.WriteAsync,
+});
+
+// Métricas en formato Prometheus (ADR-0008): pull-based, sin acoplarse a un colector específico.
+// El operador o un Prometheus server scrapea este endpoint; en local se puede curl-ear directamente.
+app.MapPrometheusScrapingEndpoint();
 
 // Endpoint de desarrollo para emitir tokens de prueba. Solo se mapea si Atlas:Auth:DevMode = true.
 if (app.Configuration.GetValue<bool>("Atlas:Auth:DevMode"))
@@ -249,8 +311,14 @@ static string MintDevToken(string tenantId, IConfiguration config)
 
 static AuthorizationRequest MapRequest(AuthorizeRequestDto dto, Guid tenantId, HttpContext http)
 {
-    var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault()
-        ?? Guid.NewGuid().ToString();
+    const int MaxIdempotencyKeyLength = 128; // RFC-style: caps DoS por keys gigantes; el inbox indexa este valor.
+    var rawIdempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+    if (rawIdempotencyKey is not null && rawIdempotencyKey.Length > MaxIdempotencyKeyLength)
+    {
+        throw new BadHttpRequestException(
+            $"Idempotency-Key supera el máximo de {MaxIdempotencyKeyLength} caracteres.");
+    }
+    var idempotencyKey = rawIdempotencyKey ?? Guid.NewGuid().ToString();
     var correlationId = Guid.TryParse(
         http.Request.Headers["X-Correlation-Id"].FirstOrDefault(), out var cid)
         ? cid
