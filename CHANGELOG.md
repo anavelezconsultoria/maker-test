@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/anavelezconsultoria/maker-test/compare/v1.1.0...v1.1.1) (2026-05-30)
+
+
+### Bug Fixes
+
+* **docker:** copiar policies/build/ al contexto del build ([bd50dc9](https://github.com/anavelezconsultoria/maker-test/commit/bd50dc913b9c13463d52df439edb0c52e0a4974f))
+
 ## [1.1.0](https://github.com/anavelezconsultoria/maker-test/compare/v1.0.1...v1.1.0) (2026-05-30)
 
 
