@@ -3,13 +3,13 @@
 Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte de la evaluación.
 
 > Estado a la fecha del commit. Este PoC prioriza decisiones argumentadas + infra + seguridad
-> sobre cantidad de features, alineado con la rúbrica (Infra 20 + Seguridad 18 + Arq 15 = 53%).
+> sobre cantidad de features, alineado con la rúbrica.
 
 ---
 
 ## Hecho — Diseño
 
-- [x] 6 ADRs Nygard con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus, modelo de consistencia, entornos)
+- [x] 7 ADRs Nygard con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus, modelo de consistencia, entornos, split de stacks por lifecycle)
 - [x] C4 niveles 1-3 (Mermaid) en ARCHITECTURE.md + diagrama de flujo en README
 - [x] Threat model STRIDE con 6 amenazas (incluye 1 no obvia: confused deputy cross-tenant)
 - [x] Runbook operativo (rotar llaves, rollback, investigar DENY, emergency revoke, bundle no carga, throttling KMS)
@@ -29,7 +29,8 @@ Qué está hecho, qué queda, y por qué quedó fuera. Saber priorizar es parte 
 - [x] Observabilidad OpenTelemetry (trazas + métricas, exportador OTLP -> Jaeger), validado en Jaeger
 - [x] 38 pruebas (25 unit + 8 integración E2E + 5 Postgres), todas verdes, cobertura ≥70% medida en la lógica de evaluación/firma
 - [x] Despliegue local de un comando (docker-compose; perfil `full` con Postgres + Jaeger), validado end-to-end
-- [x] IaC AWS CDK (VPC, ECS Fargate+ALB, RDS, KMS ECC_NIST_P256, S3, Secrets Manager) synth-validado en dev/staging/prod, menor privilegio
+- [x] IaC AWS CDK separada en 4 stacks por lifecycle (Network/Data/Observability/App, ADR-0007): VPC, ECS Fargate+ALB, RDS, KMS ECC_NIST_P256, S3 PolicyBundles + BucketDeployment, Secrets Manager. 12 templates (4 stacks × 3 stages) synth-validados; menor privilegio en grants
+- [x] Distribución real del bundle de políticas: puerto `IPolicyBundleSource` con adaptadores `S3PolicyBundleSource` (prod, AWSSDK.S3) y `EmbeddedPolicyBundleSource` (dev/tests fallback). Cambio de policy = subir bundle, no redeploy de la app (ADR-0001 §"Estado de implementación")
 - [x] Pipeline GH Actions compatible con repo privado (build+test+cov, Semgrep, Trivy fs+imagen vía CLI, Checkov) + release-please
 
 ---

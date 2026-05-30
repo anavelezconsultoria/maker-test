@@ -176,6 +176,12 @@ flowchart TB
 
 Detalle de costos: [COSTS.md](COSTS.md). IaC: [../infra/](../infra/).
 
+La IaC se separa en **4 stacks por entorno** ordenados por lifecycle (ver [ADR-0007](ADR/0007-stack-split.md)):
+`network` (VPC) → `data` (KMS + S3 PolicyBundles + RDS) → `observability` (log groups) → `app`
+(ECR + ECS Fargate + ALB + IAM). El bundle de políticas se publica al bucket via `BucketDeployment`
+de CDK y el runtime lo lee desde S3 (`Atlas:PolicyBundle:Source=S3`); cambio de política = subir
+bundle, **no** redeploy de la app.
+
 ---
 
 ## Principios de diseño aplicados

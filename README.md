@@ -118,8 +118,8 @@ Diagrama C4 completo (niveles 1-3) en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 |---|---|---|
 | Lenguaje | C# / .NET 8, Minimal API | — (obligatorio por enunciado) |
 | Cloud | AWS (`us-east-1`) | [ADR-0003](docs/ADR/0003-multi-tenant.md) discute infra |
-| IaC | AWS CDK v2 (TypeScript) | — |
-| Motor de políticas | OPA (Rego) via WASM embebido | [ADR-0001](docs/ADR/0001-policy-engine.md) |
+| IaC | AWS CDK v2 (TypeScript), 4 stacks por entorno (Network/Data/Observability/App) | [ADR-0007](docs/ADR/0007-stack-split.md) |
+| Motor de políticas | OPA (Rego) via WASM, bundle distribuido desde S3 (con fallback embedded en dev/tests) | [ADR-0001](docs/ADR/0001-policy-engine.md) |
 | Firma | JWS ES256 + AWS KMS | [ADR-0002](docs/ADR/0002-decision-signing.md) |
 | Persistencia audit | PostgreSQL append-only + hash chain | [ADR-0003](docs/ADR/0003-multi-tenant.md) |
 | Multi-tenant | Shared schema + RLS + tenant_id firmado | [ADR-0003](docs/ADR/0003-multi-tenant.md) |
@@ -148,7 +148,7 @@ atlas-pars/
 ├── pipelines/                      # GitHub Actions
 ├── docs/
 │   ├── ARCHITECTURE.md             # C4
-│   ├── ADR/                        # Architecture Decision Records (6)
+│   ├── ADR/                        # Architecture Decision Records (7)
 │   ├── THREAT-MODEL.md             # STRIDE
 │   ├── RUNBOOK.md                  # Operación: rotar llaves, rollback, investigar DENY
 │   └── COSTS.md                    # Estimación de costos AWS
@@ -184,7 +184,7 @@ Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
 ## Documentación
 
 - [Arquitectura C4](docs/ARCHITECTURE.md)
-- [ADRs](docs/ADR/) — 6 decisiones con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus explain, modelo de consistencia, entornos)
+- [ADRs](docs/ADR/) — 7 decisiones con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus explain, modelo de consistencia, entornos, split de stacks por lifecycle)
 - [CONTRIBUTING](CONTRIBUTING.md) — branch protection, gates de calidad, conventional commits
 - [Threat Model STRIDE](docs/THREAT-MODEL.md)
 - [Runbook operativo](docs/RUNBOOK.md)

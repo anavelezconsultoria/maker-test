@@ -43,20 +43,25 @@ una Organization.
 
 ### Cómo lo expresa el IaC (CDK)
 
-Un solo código CDK parametrizado por entorno (DRY); el entorno define cuenta, región y sizing:
+Un solo código CDK parametrizado por entorno (DRY) — y, dentro de cada entorno, **cuatro stacks
+separados por lifecycle** (network/data/observability/app, ver [ADR-0007](0007-stack-split.md)).
+El entorno define cuenta, región y sizing; el lifecycle define qué se redespliega y con qué cadencia:
 
 ```typescript
 // infra/bin/atlas.ts (esquema)
-const envConfig = {
-  dev:     { account: '1111...', region: 'us-east-1', rdsInstance: 't4g.micro',  multiAz: false },
-  staging: { account: '2222...', region: 'us-east-1', rdsInstance: 't4g.small',  multiAz: false },
-  prod:    { account: '3333...', region: 'us-east-1', rdsInstance: 'r7g.large',  multiAz: true  },
-};
-new AtlasStack(app, `atlas-${stage}`, { env: envConfig[stage] });
+const cfg = config[stage]; // { region, rdsInstanceClass, multiAz, desiredCount }
+const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: cfg.region };
+
+const network = new NetworkStack(app, `atlas-pars-${stage}-network`, { env, stage, multiAz: cfg.multiAz });
+const observability = new ObservabilityStack(app, `atlas-pars-${stage}-observability`, { env, stage });
+const data = new DataStack(app, `atlas-pars-${stage}-data`, { env, stage, vpc: network.vpc, ... });
+new AppStack(app, `atlas-pars-${stage}-app`, { env, stage, vpc: network.vpc, signingKey: data.signingKey,
+    policyBucket: data.policyBucket, db: data.db, apiLogGroup: observability.apiLogGroup, ... });
 ```
 
-No hay "clics en consola" ni recursos creados a mano: cada entorno es el mismo código aplicado con
-parámetros distintos. Reproducible y auditable.
+No hay "clics en consola" ni recursos creados a mano: cada entorno son los mismos 4 stacks aplicados
+con parámetros distintos. Reproducible, auditable, y el blast radius de un deploy queda contenido
+al lifecycle que se está tocando.
 
 ### Promoción entre entornos
 

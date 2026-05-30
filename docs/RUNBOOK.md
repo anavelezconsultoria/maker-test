@@ -70,8 +70,12 @@ aws ecs update-service --cluster atlas --service atlas-api \
 # Verificar que la revisión anterior está saludable
 aws ecs wait services-stable --cluster atlas --services atlas-api
 
-# Opción B — rollback de infra (si el problema es de IaC)
-cd infra && git checkout <tag-anterior> && npx cdk deploy --require-approval never
+# Opción B — rollback de IaC con SCOPE limitado al stack afectado (ADR-0007).
+# Nunca redespliegues los 4 stacks "por si acaso": eso reintroduce blast radius monolítico.
+cd infra && git checkout <tag-anterior>
+npx cdk deploy "atlas-pars-<stage>-app" --require-approval never   # típicamente solo el app stack
+# Si el problema vino de un cambio en datos/red/observabilidad, apunta el stack respectivo:
+#   atlas-pars-<stage>-data | atlas-pars-<stage>-network | atlas-pars-<stage>-observability
 ```
 
 **Importante — políticas vs código**: si el problema es una POLÍTICA (no el código), NO hagas
@@ -101,8 +105,9 @@ WHERE tenant_id = '<tenant_id>'::uuid
 ```bash
 # 2. Reproducir la evaluación con el trace completo (sin afectar producción)
 #    Usa el bundle EXACTO de esa policy_version (no el activo actual)
-opa eval --bundle s3://atlas-bundles/<tenant>/<policy_version>.tar.gz \
+opa eval --bundle s3://atlas-policy-bundles-<stage>-<account>/bundles/policy-bundle.tar.gz \
   --input request.json --explain=full 'data.atlas.authz.decision'
+# (versionado: S3 mantiene el histórico; usa --version-id para una versión específica)
 ```
 
 ```bash
@@ -144,7 +149,8 @@ Ver [ADR-0005](ADR/0005-consistency-model.md) §5.
 - **Comportamiento del sistema**: Atlas mantiene la última versión buena en memoria y sigue
   sirviendo (fail-safe). NO degrada a "permitir todo". Si es al startup, la app NO arranca.
 - **Acción**:
-  1. Verificar el bundle en S3: `aws s3 cp s3://atlas-bundles/<tenant>/<version>.tar.gz - | tar tz`
+  1. Verificar el bundle en S3: `aws s3 cp s3://atlas-policy-bundles-<stage>-<account>/bundles/policy-bundle.tar.gz - | tar tz`
+     (la versión activa es el objeto canónico; usa `aws s3api list-object-versions --bucket ... --prefix bundles/` para el histórico)
   2. Validar que el hash coincide con la registry: comparar `sha256` vs `policy_bundle_registry.policy_version`.
   3. Si el bundle está corrupto, republicar desde el pipeline (re-ejecutar `opa build`).
   4. Si la registry apunta a una versión inexistente, reactivar la anterior (§2, bloque SQL).
