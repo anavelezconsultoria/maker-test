@@ -11,8 +11,9 @@ COPY src/Atlas.Pars.Infrastructure/Atlas.Pars.Infrastructure.csproj src/Atlas.Pa
 COPY src/Atlas.Pars.Api/Atlas.Pars.Api.csproj src/Atlas.Pars.Api/
 RUN dotnet restore src/Atlas.Pars.Api/Atlas.Pars.Api.csproj
 
-# Copiar el resto del código y publicar.
+# Copiar el resto del código y el bundle de policies (artefacto canónico fuera de src/, ADR-0001).
 COPY src/ src/
+COPY policies/build/ policies/build/
 RUN dotnet publish src/Atlas.Pars.Api/Atlas.Pars.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
