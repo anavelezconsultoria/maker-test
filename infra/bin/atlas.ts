@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib';
-import { AtlasStack } from '../lib/atlas-stack';
+import { NetworkStack } from '../lib/network-stack';
+import { DataStack } from '../lib/data-stack';
+import { ObservabilityStack } from '../lib/observability-stack';
+import { AppStack } from '../lib/app-stack';
 
 const app = new cdk.App();
 
 type Stage = 'dev' | 'staging' | 'prod';
 
-// Un solo código, N entornos (ADR-0006). El stage se pasa por contexto:
+// 4 stacks por entorno, separados por lifecycle (ADR-0007). El stage se pasa por contexto:
 //   cdk synth --context stage=dev|staging|prod
 const stage = (app.node.tryGetContext('stage') ?? 'dev') as Stage;
 
@@ -24,14 +27,41 @@ const config: Record<Stage, StageConfig> = {
 };
 
 const cfg = config[stage];
+const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: cfg.region };
+const tags = { Project: 'atlas-pars', Environment: stage, ManagedBy: 'cdk' };
 
-new AtlasStack(app, `atlas-pars-${stage}`, {
-  env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: cfg.region },
+const network = new NetworkStack(app, `atlas-pars-${stage}-network`, {
+  env,
+  tags,
   stage,
+  multiAz: cfg.multiAz,
+});
+
+const observability = new ObservabilityStack(app, `atlas-pars-${stage}-observability`, {
+  env,
+  tags,
+  stage,
+});
+
+const data = new DataStack(app, `atlas-pars-${stage}-data`, {
+  env,
+  tags,
+  stage,
+  vpc: network.vpc,
   rdsInstanceClass: cfg.rdsInstanceClass,
   multiAz: cfg.multiAz,
+});
+
+new AppStack(app, `atlas-pars-${stage}-app`, {
+  env,
+  tags,
+  stage,
   desiredCount: cfg.desiredCount,
-  tags: { Project: 'atlas-pars', Environment: stage, ManagedBy: 'cdk' },
+  vpc: network.vpc,
+  signingKey: data.signingKey,
+  policyBucket: data.policyBucket,
+  db: data.db,
+  apiLogGroup: observability.apiLogGroup,
 });
 
 app.synth();
