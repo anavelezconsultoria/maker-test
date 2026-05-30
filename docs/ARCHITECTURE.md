@@ -41,22 +41,31 @@ C4Container
     Person(squad_service, "Servicio de una Squad")
 
     System_Boundary(atlas, "Atlas-PARS") {
-        Container(api, "Atlas.Pars.Api", ".NET 8 Minimal API", "Endpoints /authorize, /explain, /healthz, /jwks. Firma y orquesta.")
-        Container(opa, "OPA WASM Runtime", "WebAssembly embebido", "Evalúa políticas Rego in-process")
-        ContainerDb(pg, "PostgreSQL", "Aurora / RDS", "Audit append-only, inbox idempotencia, policy registry. RLS multi-tenant.")
-        Container(bgsvc, "Policy Reloader", "BackgroundService", "Hot-reload de bundles cada 60s desde S3")
+        Container(api, "Atlas.Pars.Api", ".NET 8 Minimal API", "Endpoints /authorize, /explain, /healthz, /jwks, /metrics. Firma y orquesta.")
+        Container(opa, "OPA WASM Runtime", "WebAssembly in-process", "Evalúa políticas Rego")
+        ContainerDb(pg, "PostgreSQL", "RDS PostgreSQL 16", "Audit append-only, inbox idempotencia, FORCE RLS multi-tenant")
     }
 
     System_Ext(kms, "AWS KMS")
-    System_Ext(s3, "S3", "Bundles Rego versionados")
+    System_Ext(s3, "S3 policy bundles", "Versioned, signed bundle distribuido por la IaC (BucketDeployment)")
+    System_Ext(sm, "AWS Secrets Manager", "DB credentials + secrets de aplicación (ADR-0009)")
+    System_Ext(otel, "OTel backend", "Trazas (Jaeger/X-Ray), métricas (Prometheus scrape de /metrics)")
 
     Rel(squad_service, api, "POST /authorize", "HTTPS + JWT")
     Rel(api, opa, "Evalúa", "in-process")
     Rel(api, pg, "Lee/escribe", "Npgsql + Dapper, SET LOCAL tenant_id")
-    Rel(api, kms, "Sign", "AWS SDK")
-    Rel(bgsvc, s3, "Descarga bundles", "AWS SDK")
-    Rel(bgsvc, pg, "Lee policy_bundle_registry", "Dapper")
+    Rel(api, kms, "Sign / GetPublicKey", "AWS SDK")
+    Rel(api, s3, "Lee bundle al startup", "AWSSDK.S3 (IPolicyBundleSource = S3)")
+    Rel(api, sm, "Lee credenciales DB", "ECS inyecta como env var antes de arrancar")
+    Rel(api, otel, "Exporta trazas (OTLP) + métricas (pull /metrics)", "OpenTelemetry")
 ```
+
+> **Nota de scope honesta**: el hot-reload del bundle (background polling a S3) está en
+> [BACKLOG.md](../BACKLOG.md) — el núcleo PoC lee el bundle al startup y lo mantiene en memoria
+> hasta el próximo arranque. El seam de distribución (S3 → puerto → adapter) está implementado;
+> la rotación in-process sin restart es la siguiente iteración. La tabla `policy_bundle_registry`
+> que aparece en ADR-0001 también es diseño completo aspirante para multi-tenant + multi-version;
+> el PoC asume "un bundle global por entorno".
 
 ---
 
@@ -149,38 +158,117 @@ sequenceDiagram
 
 ---
 
-## Vista de despliegue (AWS)
+## Vista de despliegue (AWS) — 4 stacks por entorno separados por lifecycle (ADR-0007)
 
 ```mermaid
 flowchart TB
-    subgraph AWS["AWS us-east-1"]
-        ALB[Application Load Balancer]
-        subgraph ECS["ECS Fargate"]
-            T1[Atlas.Pars.Api task 1]
-            T2[Atlas.Pars.Api task N]
-        end
-        RDS[(RDS PostgreSQL<br/>RLS multi-tenant)]
-        KMS[KMS CMK ES256]
-        S3B[S3 policy bundles]
-        SM[Secrets Manager]
-        CW[CloudWatch + X-Ray]
-    end
     Client[Servicio Squad] -->|HTTPS+JWT| ALB
+
+    subgraph AWS["AWS us-east-1 (1 cuenta por entorno, ADR-0006)"]
+
+        subgraph NetworkStack["atlas-pars-stage-network (VPC) — lifecycle bajo"]
+            VPC[VPC + subnets pub/priv-egress + NAT]
+        end
+
+        subgraph DataStack["atlas-pars-stage-data — lifecycle bajo, blast radius alto"]
+            KMS[KMS CMK ES256]
+            S3B[S3 policy bundles<br/>versioned + BucketDeployment]
+            RDS[(RDS PostgreSQL<br/>FORCE RLS multi-tenant)]
+            SM[Secrets Manager<br/>RDS-generated]
+        end
+
+        subgraph ObsStack["atlas-pars-stage-observability — lifecycle medio"]
+            CW[CloudWatch Log Group<br/>retention por entorno]
+        end
+
+        subgraph AppStack["atlas-pars-stage-app — lifecycle alto"]
+            ALB[Application Load Balancer]
+            subgraph ECS["ECS Fargate"]
+                T1[Atlas.Pars.Api task 1]
+                T2[Atlas.Pars.Api task N]
+            end
+            ECR[ECR repo]
+        end
+    end
+
     ALB --> T1 & T2
-    T1 & T2 --> RDS
-    T1 & T2 --> KMS
-    T1 & T2 --> S3B
-    T1 & T2 --> SM
-    T1 & T2 --> CW
+    T1 & T2 -->|menor privilegio: kms:Sign| KMS
+    T1 & T2 -->|s3:GetObject sobre bucket| S3B
+    T1 & T2 -->|conn string via ecs.Secret<br/>NO plaintext en task def| SM
+    T1 & T2 -->|tenant_id en SET LOCAL| RDS
+    T1 & T2 -->|stdout JSON| CW
+    T1 & T2 -.->|OTLP gRPC| OTEL[OTel Collector<br/>fuera de scope PoC]
+
+    classDef strong fill:#dde7ff,stroke:#3355aa;
+    class DataStack strong;
 ```
+
+Lectura: cualquier deploy de `AppStack` (ECS task definition + ALB) NO toca `DataStack` (RDS,
+KMS, S3). El blast radius del ciclo de release queda contenido al `app`. Una credencial dev
+comprometida solo ve recursos del entorno dev (cuenta separada, ADR-0006). Cero credenciales
+viajan por el repo (ADR-0009): el bloque `secrets:` del task definition referencia el ARN del
+secret de Secrets Manager, que ECS resuelve antes de arrancar el contenedor.
 
 Detalle de costos: [COSTS.md](COSTS.md). IaC: [../infra/](../infra/).
 
-La IaC se separa en **4 stacks por entorno** ordenados por lifecycle (ver [ADR-0007](ADR/0007-stack-split.md)):
-`network` (VPC) → `data` (KMS + S3 PolicyBundles + RDS) → `observability` (log groups) → `app`
-(ECR + ECS Fargate + ALB + IAM). El bundle de políticas se publica al bucket via `BucketDeployment`
-de CDK y el runtime lo lee desde S3 (`Atlas:PolicyBundle:Source=S3`); cambio de política = subir
-bundle, **no** redeploy de la app.
+---
+
+## Observabilidad — 3 pilares reconciliables (ADR-0008)
+
+```mermaid
+flowchart LR
+    APP[Atlas.Pars.Api<br/>contenedor]
+
+    APP -->|"ActivitySource<br/>OpenTelemetry SDK"| TRACES[Trazas OTLP<br/>local: Jaeger<br/>prod: X-Ray / Tempo]
+    APP -->|"Meter atlas-pars<br/>+ ASP.NET + Runtime"| METRICS["Métricas pull (Prometheus)<br/>/metrics endpoint<br/>cardinalidad: solo por decision"]
+    APP -->|"AddJsonConsole<br/>+ scope correlation_id"| LOGS[Logs JSON a stdout<br/>local: docker logs<br/>prod: CloudWatch Logs]
+
+    TRACES -.->|"trace_id"| RECONCILE((Reconciliación<br/>operador en incidente))
+    METRICS -.->|"decision, RED-style"| RECONCILE
+    LOGS -.->|"correlation_id + trace_id"| RECONCILE
+
+    classDef pillar fill:#dde7ff,stroke:#3355aa;
+    class TRACES,METRICS,LOGS pillar;
+```
+
+- **Trazas**: `ActivitySource("atlas-pars")` + auto-instrumentación ASP.NET/HttpClient → OTLP. El operador entra a Jaeger y busca por `correlation_id` (atributo del span).
+- **Métricas**: `Meter("atlas-pars")` expone `atlas.decisions` (counter por `decision`) y `atlas.authorize.duration` (histograma por `decision`). Cardinalidad controlada en el productor: **el `tenant_id` va en spans, NUNCA en métricas** (evita explosión de series). `/metrics` siempre disponible (pull, no acoplado al colector).
+- **Logs**: `AddJsonConsole(IncludeScopes=true)` + middleware que inicia un scope con `correlation_id` (del header `X-Correlation-Id` o generado). El runtime de contenedor captura stdout; en prod el driver `awslogs` envía a CloudWatch Logs. Cada línea trae `TraceId`, `SpanId`, `RequestPath`, `correlation_id` — reconciliable con los otros dos pilares.
+
+Por qué no llevamos Grafana/Loki/Prometheus a `docker-compose.full.yml`: la rúbrica pide "métricas (OpenTelemetry)", no "dashboard funcionando". El demo es más fuerte con `curl /metrics` mostrando samples reales que con un dashboard prefabricado. Ver ADR-0008 §"Por qué NO Prometheus/Grafana/Loki en docker-compose".
+
+---
+
+## Secrets — cero credenciales en el repo (ADR-0009)
+
+```mermaid
+flowchart LR
+    subgraph Local["Local (docker-compose)"]
+        ENV[deploy/.env<br/>gitignored]
+        EXAMPLE[deploy/.env.example<br/>template committed]
+        COMPOSE["docker-compose.full.yml<br/>Password=${ATLAS_APP_PASSWORD:?msg}"]
+        EXAMPLE -.->|up.ps1 copia si falta| ENV
+        ENV -->|--env-file| COMPOSE
+    end
+
+    subgraph Prod["Producción (ECS)"]
+        SM_PROD[AWS Secrets Manager<br/>RDS-generated secret]
+        TASK[Task Definition<br/>'Secrets:' bloque con ValueFrom]
+        SM_PROD -->|"ecs.Secret.fromSecretsManager"| TASK
+    end
+
+    COMPOSE -->|"Atlas__Db__AppRolePassword"| APPCODE[Atlas.Pars.Api<br/>lee env var igual en dev y prod]
+    TASK -->|"Atlas__Db__AppRolePassword"| APPCODE
+
+    classDef leaf fill:#fff,stroke:#666;
+    class APPCODE leaf;
+```
+
+El código de la app lee `Atlas__Db__AppRolePassword` con el mismo nombre en dev y prod. La
+migración pasa el password al `CREATE ROLE atlas_app` vía variable de DbUp (`$AtlasAppPassword$`)
+en vez de hardcodearlo en el `.sql`. Sin `.env` el compose falla cerrado con mensaje claro
+apuntando al `.env.example`. En prod la task definition referencia el ARN del secret —
+`cdk synth` muestra el bloque `Secrets` con `ValueFrom`, cero plaintext en CloudFormation.
 
 ---
 

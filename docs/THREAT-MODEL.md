@@ -126,7 +126,7 @@ flowchart LR
 | A02 Cryptographic Failures | Sí | JWS ES256, KMS, no rolled-your-own, alg hardcoded |
 | A03 Injection | Sí | Queries parametrizadas (Dapper), inputs validados, schema-qualified |
 | A04 Insecure Design | Sí | Threat model (este doc), ADRs, fail-closed by design |
-| A05 Security Misconfiguration | Sí | IaC escaneada (Checkov), secrets en KMS/SM, least privilege IAM |
+| A05 Security Misconfiguration | Sí | IaC escaneada (Checkov), **cero secretos en el repo** (ADR-0009: Secrets Manager prod + .env local gitignored), least privilege IAM, guard de startup contra fallback HS256 en no-dev |
 | A06 Vulnerable Components | Sí | SCA (Trivy) en pipeline |
 | A07 Auth Failures | Parcial | JWT validado; la emisión es responsabilidad del IdP (fuera de alcance) |
 | A08 Software/Data Integrity | Sí | Hash de bundles, hash chain de decisiones, image scan |
@@ -137,8 +137,16 @@ flowchart LR
 
 ## Principio de menor privilegio (IaC)
 
-- Rol `atlas_app` en Postgres: `SELECT, INSERT` en tablas de audit; **sin** `UPDATE/DELETE`, **sin** `BYPASSRLS`.
+- Rol `atlas_app` en Postgres: `SELECT, INSERT` en tablas de audit; **sin** `UPDATE/DELETE`, **sin** `BYPASSRLS`. Password generado por RDS y rotado vía Secrets Manager (ADR-0009).
 - IAM role de la task ECS: solo `kms:Sign` + `kms:GetPublicKey` sobre la CMK específica, `s3:GetObject` sobre el bucket de bundles, `secretsmanager:GetSecretValue` sobre el secret específico. Nada de `*`.
 - Verificado por Checkov en el job `iac-scan` de [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
   sobre el output de `cdk synth`. Las capturas de findings resueltos se generan en la corrida de CI
   contra una cuenta real; en este PoC el gate es la ejecución de Checkov en el pipeline.
+
+## Manejo de secretos (ADR-0009)
+
+- **Cero credenciales en el repo**: el `docker-compose.full.yml` interpola `${VAR:?msg}` desde `deploy/.env` (gitignored). Sin `.env`, compose falla con mensaje claro — no hay arranque con default inseguro.
+- **Migración parametrizada**: el `CREATE ROLE atlas_app` usa `$AtlasAppPassword$` (variable de DbUp), no un literal en el `.sql` embebido en la DLL.
+- **Path prod**: AppStack inyecta el password desde Secrets Manager vía `ecs.Secret.fromSecretsManager(props.db.secret!, 'password')`. El task definition CloudFormation muestra `ValueFrom: <ARN>:password::`, cero plaintext.
+- **Defense in depth**: en `DevMode=false`, la app rechaza el fallback HS256 hardcoded (`atlas-dev-only-...`) y se niega a arrancar. Un deploy a prod sin Secrets Manager configurado falla rápido, no deja la app validando tokens con una key pública del código.
+- **Verificación**: `git grep -lE "dev-only-change-me|atlas_app_dev_pwd"` retorna solo el `.env.example` (template documentado).

@@ -39,15 +39,16 @@ Respuesta: una decisión firmada (JWS) verificable offline con la clave pública
 
 ## Qué SÍ construyo (alcance del PoC)
 
-- **API REST** con `POST /authorize`, `POST /authorize/explain` (bonus), `GET /healthz`, `GET /.well-known/jwks.json`.
-- **Motor de políticas declarativas** OPA (Rego) embebido vía WASM — evaluación in-process. Ver [ADR-0001](docs/ADR/0001-policy-engine.md).
-- **Firma criptográfica** de cada decisión con JWS ES256 + AWS KMS (simulado en local). Ver [ADR-0002](docs/ADR/0002-decision-signing.md).
-- **Audit trail append-only** en PostgreSQL con hash chain por tenant. Inmutable y verificable.
-- **Multi-tenant** con Row Level Security + aislamiento criptográfico. Ver [ADR-0003](docs/ADR/0003-multi-tenant.md).
-- **Autenticación** JWT bearer: el `tenant_id` se deriva del claim firmado; token inválido → 401 (header dev gated por `DevMode`). Ver THREAT-MODEL T1.
-- **IaC real** (AWS CDK) — desplegable, no desplegado. Costo $0 en PoC.
-- **CI/CD declarativo** con gates de seguridad shift-left (SAST, SCA, image scan, IaC scan).
-- **Observabilidad**: logs estructurados + OpenTelemetry (trazas + métricas → Jaeger), health check no trivial.
+- **API REST** con `POST /authorize`, `POST /authorize/explain` ([bonus D](docs/ADR/0004-explainable-decisions.md): trace de qué reglas matchearon y por qué), `GET /healthz` (JSON enriquecido), `GET /.well-known/jwks.json`, `GET /metrics` (Prometheus).
+- **Motor de políticas declarativas** OPA (Rego) vía WASM con bundle distribuido desde S3 en prod (fallback embedded en dev/tests). Ver [ADR-0001](docs/ADR/0001-policy-engine.md).
+- **Firma criptográfica** de cada decisión con JWS ES256 + AWS KMS (simulado en local). La decisión NO caduca (audit artifact verificable offline indefinidamente). Ver [ADR-0002](docs/ADR/0002-decision-signing.md).
+- **Audit trail append-only** en PostgreSQL con hash chain por tenant + RLS `FORCE` con `NULLIF` fail-closed. Inmutable y verificable.
+- **Multi-tenant** con Row Level Security + aislamiento criptográfico (tenant_id en payload firmado, mitiga confused deputy). Ver [ADR-0003](docs/ADR/0003-multi-tenant.md).
+- **Autenticación** JWT bearer: el `tenant_id` se deriva del claim firmado; token inválido → 401. Guard de startup rechaza el fallback HS256 en producción (defense in depth). Ver THREAT-MODEL T1.
+- **IaC real** (AWS CDK) — 4 stacks por entorno separados por lifecycle (Network/Data/Observability/App). Ver [ADR-0007](docs/ADR/0007-stack-split.md).
+- **Secrets management**: cero credenciales en el repo. Local `deploy/.env` (gitignored); prod inyecta desde AWS Secrets Manager vía `ecs.Secret.fromSecretsManager` — mismo contrato de env vars. Ver [ADR-0009](docs/ADR/0009-secrets-management.md).
+- **CI/CD declarativo** con gates de seguridad shift-left (SAST Semgrep, SCA Trivy, image scan Trivy, IaC scan Checkov) + release-please.
+- **Observabilidad — 3 pilares**: trazas OTel → Jaeger; métricas Prometheus (`/metrics`, cardinalidad controlada por `decision`); logs JSON a stdout con `correlation_id` propagado en scope. Reconciliables por `trace_id`/`correlation_id`. Ver [ADR-0008](docs/ADR/0008-observability.md).
 
 ## Qué NO construyo (y por qué)
 
@@ -162,7 +163,7 @@ atlas-pars/
 
 ---
 
-**38 pruebas** en 3 proyectos: unitarias, integración E2E (WebApplicationFactory) y Postgres real (Testcontainers). Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
+**40 pruebas** en 3 proyectos (27 unit + 8 integración E2E + 5 Postgres Testcontainers), todas verdes. Cobertura ≥ 70% **en la lógica que importa**, no en el plumbing:
 
 - **Alta cobertura** (≥90%): evaluador, `JwsDecisionSigner`/`Verifier`, digester, hash chain, `AuthorizationService`.
 - **No perseguimos cobertura**: DTOs, mappers triviales, configuración de DI. Verificarlos es testear el compilador.
@@ -172,18 +173,20 @@ atlas-pars/
 
 ## Seguridad
 
-- **Firma**: JWS ES256, clave en KMS, nunca rolled-your-own. Mitigación explícita de algorithm confusion.
-- **Multi-tenant**: RLS fail-closed, aislamiento criptográfico, hash chain por tenant.
-- **Secrets**: ninguno hardcoded. KMS + `dotnet user-secrets` local. `.gitignore` cubre llaves/PEM/.env.
+- **Firma**: JWS ES256, clave en KMS, nunca rolled-your-own. Whitelist explícito de algoritmo + `typ` check (mitiga algorithm confusion). La decisión NO trae `exp`/`iat`/`nbf` — es artefacto de auditoría, verificable indefinidamente por cualquier verificador JOSE estándar.
+- **Multi-tenant**: RLS `FORCE` + `NULLIF` fail-closed, aislamiento criptográfico (tenant_id en payload firmado), hash chain por tenant con advisory lock.
+- **Secrets**: cero en el repo. Local `deploy/.env` (gitignored, compose falla cerrado si no existe). Prod: AWS Secrets Manager inyectado vía ECS `Secret.fromSecretsManager`. Ver [ADR-0009](docs/ADR/0009-secrets-management.md).
+- **Defense in depth (auth)**: guard de startup rechaza el fallback HS256 si `DevMode=false` — un deploy a prod sin Secrets Manager configurado falla a arrancar, no expone tokens forjables.
+- **Bounds checks**: `Idempotency-Key` cap a 128 chars (anti DoS por headers gigantes).
 - **Threat model STRIDE**: ver [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
-- **Pipeline**: SAST (Semgrep), SCA (Trivy), image scan (Trivy), IaC scan (Checkov).
+- **Pipeline**: SAST (Semgrep), SCA (Trivy fs), image scan (Trivy image), IaC scan (Checkov), shift-left por design.
 
 ---
 
 ## Documentación
 
 - [Arquitectura C4](docs/ARCHITECTURE.md)
-- [ADRs](docs/ADR/) — 7 decisiones con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus explain, modelo de consistencia, entornos, split de stacks por lifecycle)
+- [ADRs](docs/ADR/) — 9 decisiones con trade-offs y consecuencias reales (motor, firma, multi-tenant, bonus explain, modelo de consistencia, entornos, split de stacks, observabilidad 3 pilares, secrets management)
 - [CONTRIBUTING](CONTRIBUTING.md) — branch protection, gates de calidad, conventional commits
 - [Threat Model STRIDE](docs/THREAT-MODEL.md)
 - [Runbook operativo](docs/RUNBOOK.md)
