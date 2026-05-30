@@ -28,6 +28,18 @@ curl -fsS https://<host>/healthz | jq
 
 Si `kms-sign` está `Unhealthy` → ver §3. Si `policy-cache` está `Unhealthy` → ver §4.
 
+```bash
+# Métricas (scrape Prometheus). Cada decision incrementa el contador; latencia en histograma.
+curl -fsS https://<host>/metrics | grep "^atlas_"
+
+# Reconstruir el camino de una decisión por correlation_id en los logs:
+#   (en local: docker logs atlas-api; en prod: CloudWatch Logs Insights)
+docker logs atlas-api 2>&1 | jq -c 'select(.Scopes[]?.correlation_id == "<correlation_id>")'
+```
+
+Los 3 pilares (trazas en Jaeger, métricas en `/metrics`, logs JSON a stdout) se reconcilian por
+`trace_id` / `correlation_id`. Ver [ADR-0008](ADR/0008-observability.md) para los trade-offs.
+
 ---
 
 ## 1. Rotar la llave de firma (KMS)
@@ -115,6 +127,7 @@ node tests/interop/verify.js --jws "<jws>" --jwks https://<host>/.well-known/jwk
 ```
 
 **Árbol de decisión**:
+
 - ¿El `evaluation_trace` muestra qué regla causó el DENY? → es comportamiento esperado de la política; educar a la squad o ajustar política.
 - ¿La firma NO valida? → **incidente de seguridad**, escalar. La decisión no salió de Atlas.
 - ¿La `policy_version` no es la que la squad esperaba? → hot-reload desfasado o bundle equivocado publicado.
@@ -167,7 +180,7 @@ Ver [ADR-0005](ADR/0005-consistency-model.md) §5.
 ## Contactos y escalación
 
 | Situación | Acción |
-|---|---|
+| --- | --- |
 | Firma no valida en una decisión | Incidente SEV-2, escalar a seguridad |
 | Fuga sospechada de clave | Incidente SEV-1, rotar inmediato (§1, modo compromiso) |
 | Degradación de latencia | Rollback (§2), luego root cause |
